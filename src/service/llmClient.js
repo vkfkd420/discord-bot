@@ -11,7 +11,7 @@ function resolveProvider() {
     return null;
 }
 
-const GEMINI_FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash-lite', 'gemini-2.5-flash-lite'];
+const GEMINI_FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.5-flash-lite'];
 
 async function callGeminiOnce(apiKey, model, systemPrompt, userPrompt) {
     const res = await axios.post(
@@ -54,7 +54,7 @@ async function callGemini(systemPrompt, userPrompt) {
             return result.text;
         }
         lastError = result.error;
-        if (!result.retry) break;
+        // 특정 모델이 단종/오류(4xx)여도 나머지 폴백 모델은 계속 시도한다.
     }
 
     throw new Error(
