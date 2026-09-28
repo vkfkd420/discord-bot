@@ -49,7 +49,10 @@ function parseBriefingSections(markdown) {
     return sections;
 }
 
-const DISCORD_EMBED_MAX = 5200;
+const DISCORD_EMBED_MAX = 4000;
+const DISCORD_DESC_MAX = 4096;
+const MESSAGE_EMBED_TOTAL_MAX = 5800;
+const MAX_EMBEDS_PER_MESSAGE = 10;
 const FIELD_VALUE_MAX = 900;
 
 function embedCharCount(embed) {
@@ -234,8 +237,55 @@ function enforceEmbedLimit(embed) {
     ];
 }
 
+function clampEmbedDescription(embed) {
+    const data = embed.toJSON();
+    if (!data.description || data.description.length <= DISCORD_DESC_MAX) return embed;
+    return EmbedBuilder.from(data).setDescription(data.description.slice(0, DISCORD_DESC_MAX - 3) + '...');
+}
+
 function sanitizeEmbeds(embeds) {
-    return embeds.flatMap((embed) => enforceEmbedLimit(embed));
+    return embeds.flatMap((embed) => enforceEmbedLimit(embed)).map(clampEmbedDescription);
+}
+
+function chunkEmbeds(embeds, { maxPerMessage = MAX_EMBEDS_PER_MESSAGE, maxChars = MESSAGE_EMBED_TOTAL_MAX } = {}) {
+    const chunks = [];
+    let batch = [];
+    let batchChars = 0;
+
+    const flush = () => {
+        if (batch.length) {
+            chunks.push(batch);
+            batch = [];
+            batchChars = 0;
+        }
+    };
+
+    for (const embed of embeds) {
+        const size = embedCharCount(embed);
+
+        if (size > maxChars) {
+            flush();
+            chunks.push([clampEmbedDescription(embed)]);
+            continue;
+        }
+
+        const overCount = batch.length >= maxPerMessage;
+        const overChars = batch.length > 0 && batchChars + size > maxChars;
+
+        if (overCount || overChars) {
+            flush();
+        }
+
+        batch.push(embed);
+        batchChars += size;
+    }
+
+    flush();
+    return chunks.length ? chunks : [[]];
+}
+
+function chunkEmbedsOneByOne(embeds) {
+    return embeds.map((embed) => [embed]);
 }
 
 function buildSectionEmbeds(title, body) {
@@ -251,14 +301,6 @@ function buildSectionEmbed(title, body) {
 function buildBriefingEmbeds(markdown) {
     const sections = parseBriefingSections(markdown);
     return sanitizeEmbeds(sections.flatMap(({ title, body }) => buildSectionEmbeds(title, body)));
-}
-
-function chunkEmbeds(embeds, maxPerMessage = 5) {
-    const chunks = [];
-    for (let i = 0; i < embeds.length; i += maxPerMessage) {
-        chunks.push(embeds.slice(i, i + maxPerMessage));
-    }
-    return chunks;
 }
 
 function isValidSnapshotQuote(label, data) {
@@ -318,4 +360,6 @@ module.exports = {
     buildStockEmbed,
     sanitizeEmbeds,
     chunkEmbeds,
+    chunkEmbedsOneByOne,
+    embedCharCount,
 };

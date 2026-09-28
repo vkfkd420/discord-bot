@@ -1,6 +1,72 @@
 {
-  "updated": "2026-06-19T04:29:32.494Z",
+  "updated": "2026-09-27T23:00:00.944Z",
   "stocks": [
+    {
+      "name": "스카이랩스",
+      "code": "386380",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "니어스랩",
+      "code": "417030",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "기도산업",
+      "code": "282620",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "인제니아테라퓨틱스",
+      "code": "950260",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "케이앤에스아이앤씨",
+      "code": "487400",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "딜리셔스",
+      "code": "483350",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "나노솔루션",
+      "code": "238540",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
+      "name": "레메디",
+      "code": "387690",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "레몬헬스케어",
+      "code": "365660",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "스트라드비젼",
+      "code": "475040",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "져스텍",
+      "code": "153890",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
     {
       "name": "마키나락스",
       "code": "477850",
@@ -246,6 +312,12 @@
       "code": "309710",
       "market": "KOSDAQ",
       "suffix": ".KQ"
+    },
+    {
+      "name": "대한조선",
+      "code": "439260",
+      "market": "KOSPI",
+      "suffix": ".KS"
     },
     {
       "name": "대한조선",
@@ -1100,6 +1172,12 @@
       "suffix": ".KQ"
     },
     {
+      "name": "에스오에스랩",
+      "code": "464080",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "미래에셋비전스팩6호",
       "code": "478440",
       "market": "KOSDAQ",
@@ -1370,12 +1448,6 @@
       "suffix": ".KQ"
     },
     {
-      "name": "신영스팩10호",
-      "code": "472220",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "폰드그룹",
       "code": "472850",
       "market": "KOSDAQ",
@@ -1430,12 +1502,6 @@
       "suffix": ".KQ"
     },
     {
-      "name": "대신밸런스제17호스팩",
-      "code": "471050",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "우진엔텍",
       "code": "457550",
       "market": "KOSDAQ",
@@ -1466,18 +1532,6 @@
       "suffix": ".KS"
     },
     {
-      "name": "IBKS제23호스팩",
-      "code": "467930",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
-      "name": "하나30호스팩",
-      "code": "469880",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "씨싸이트",
       "code": "109670",
       "market": "KOSDAQ",
@@ -1498,12 +1552,6 @@
     {
       "name": "케이엔에스",
       "code": "432470",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
-      "name": "교보15호스팩",
-      "code": "465320",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -1816,6 +1864,12 @@
     {
       "name": "에피바이오텍",
       "code": "446440",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
+      "name": "조선내화",
+      "code": "462520",
       "market": "KOSPI",
       "suffix": ".KS"
     },
@@ -2558,6 +2612,12 @@
       "suffix": ".KQ"
     },
     {
+      "name": "큐에이드",
+      "code": "377460",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "비큐AI",
       "code": "148780",
       "market": "KOSDAQ",
@@ -2624,13 +2684,13 @@
       "suffix": ".KS"
     },
     {
-      "name": "세아메카닉스",
+      "name": "HT로보틱스",
       "code": "396300",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
     {
-      "name": "공구우먼",
+      "name": "나인앤컴퍼니",
       "code": "366030",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -2822,12 +2882,6 @@
       "suffix": ".KS"
     },
     {
-      "name": "NPX",
-      "code": "222160",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "트윔",
       "code": "290090",
       "market": "KOSDAQ",
@@ -2918,7 +2972,7 @@
       "suffix": ".KQ"
     },
     {
-      "name": "케이카",
+      "name": "KG모빌리티플랫폼",
       "code": "381970",
       "market": "KOSPI",
       "suffix": ".KS"
@@ -3314,7 +3368,7 @@
       "suffix": ".KQ"
     },
     {
-      "name": "유일에너테크",
+      "name": "성원에너텍",
       "code": "340930",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -3566,7 +3620,7 @@
       "suffix": ".KS"
     },
     {
-      "name": "소룩스",
+      "name": "아리바이오홀딩스",
       "code": "290690",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -3644,6 +3698,12 @@
       "suffix": ".KQ"
     },
     {
+      "name": "박셀바이오",
+      "code": "323990",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "티와이홀딩스",
       "code": "363280",
       "market": "KOSPI",
@@ -3668,7 +3728,7 @@
       "suffix": ".KQ"
     },
     {
-      "name": "압타머사이언스",
+      "name": "츌립앤사이언스",
       "code": "291650",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -3964,6 +4024,12 @@
     {
       "name": "CJ 바이오사이언스",
       "code": "311690",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "한국첨단소재",
+      "code": "062970",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -4346,7 +4412,7 @@
       "suffix": ".KQ"
     },
     {
-      "name": "코윈테크",
+      "name": "코윈로보틱스",
       "code": "282880",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -4410,12 +4476,6 @@
       "code": "289010",
       "market": "KOSDAQ",
       "suffix": ".KQ"
-    },
-    {
-      "name": "펨토바이오메드",
-      "code": "327610",
-      "market": "KOSPI",
-      "suffix": ".KS"
     },
     {
       "name": "펌텍코리아",
@@ -4500,12 +4560,6 @@
       "code": "317240",
       "market": "KOSDAQ",
       "suffix": ".KQ"
-    },
-    {
-      "name": "이노벡스",
-      "code": "279060",
-      "market": "KOSPI",
-      "suffix": ".KS"
     },
     {
       "name": "아모그린텍",
@@ -4640,12 +4694,6 @@
       "suffix": ".KQ"
     },
     {
-      "name": "위지윅스튜디오",
-      "code": "299900",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "조이웍스앤코",
       "code": "309930",
       "market": "KOSDAQ",
@@ -4724,6 +4772,12 @@
       "suffix": ".KQ"
     },
     {
+      "name": "남화산업",
+      "code": "111710",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "엠아이텍",
       "code": "179290",
       "market": "KOSDAQ",
@@ -4780,12 +4834,6 @@
     {
       "name": "디케이앤디",
       "code": "263020",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
-      "name": "프로브잇",
-      "code": "227100",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -4886,7 +4934,7 @@
       "suffix": ".KS"
     },
     {
-      "name": "엔피",
+      "name": "컴투스엔",
       "code": "291230",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -5000,7 +5048,7 @@
       "suffix": ".KQ"
     },
     {
-      "name": "알로이스",
+      "name": "아틀라스링크",
       "code": "297570",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -5228,12 +5276,6 @@
       "suffix": ".KS"
     },
     {
-      "name": "시스웍",
-      "code": "269620",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "디바이스",
       "code": "187870",
       "market": "KOSDAQ",
@@ -5348,6 +5390,12 @@
       "suffix": ".KS"
     },
     {
+      "name": "탑선",
+      "code": "180060",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
       "name": "영화테크",
       "code": "265560",
       "market": "KOSDAQ",
@@ -5424,6 +5472,12 @@
       "code": "256940",
       "market": "KOSDAQ",
       "suffix": ".KQ"
+    },
+    {
+      "name": "SK시그넷",
+      "code": "260870",
+      "market": "KOSPI",
+      "suffix": ".KS"
     },
     {
       "name": "SK시그넷",
@@ -5810,6 +5864,12 @@
       "suffix": ".KQ"
     },
     {
+      "name": "HLB펩",
+      "code": "196300",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "유니온바이오메트릭스",
       "code": "203450",
       "market": "KOSDAQ",
@@ -5858,7 +5918,7 @@
       "suffix": ".KQ"
     },
     {
-      "name": "핸디소프트",
+      "name": "폴라리스AI핸디",
       "code": "220180",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -6008,7 +6068,7 @@
       "suffix": ".KQ"
     },
     {
-      "name": "나무기술",
+      "name": "나무AX",
       "code": "242040",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -6038,12 +6098,6 @@
       "suffix": ".KS"
     },
     {
-      "name": "에코마케팅",
-      "code": "230360",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "블루탑",
       "code": "191600",
       "market": "KOSPI",
@@ -6068,13 +6122,19 @@
       "suffix": ".KQ"
     },
     {
+      "name": "우리손에프앤지",
+      "code": "073560",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "오건에코텍",
       "code": "212310",
       "market": "KOSPI",
       "suffix": ".KS"
     },
     {
-      "name": "알엔티엑스",
+      "name": "MSDI",
       "code": "123010",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -6168,6 +6228,12 @@
       "code": "243070",
       "market": "KOSDAQ",
       "suffix": ".KQ"
+    },
+    {
+      "name": "나눔테크",
+      "code": "244880",
+      "market": "KOSPI",
+      "suffix": ".KS"
     },
     {
       "name": "나눔테크",
@@ -6602,13 +6668,13 @@
       "suffix": ".KS"
     },
     {
-      "name": "휴먼테크놀로지",
+      "name": "아고스",
       "code": "175140",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
     {
-      "name": "씨아이에스",
+      "name": "SFA넥셀",
       "code": "222080",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -6800,6 +6866,12 @@
       "suffix": ".KS"
     },
     {
+      "name": "씨앗",
+      "code": "103660",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
       "name": "베셀",
       "code": "177350",
       "market": "KOSDAQ",
@@ -6848,16 +6920,16 @@
       "suffix": ".KS"
     },
     {
-      "name": "우정바이오",
-      "code": "215380",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "지에이이노더스",
       "code": "076340",
       "market": "KOSPI",
       "suffix": ".KS"
+    },
+    {
+      "name": "콜마바이오텍",
+      "code": "215380",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
     },
     {
       "name": "토박스코리아",
@@ -6890,6 +6962,12 @@
       "suffix": ".KS"
     },
     {
+      "name": "썬테크",
+      "code": "217320",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
       "name": "솔디펜스",
       "code": "215090",
       "market": "KOSDAQ",
@@ -6908,7 +6986,7 @@
       "suffix": ".KQ"
     },
     {
-      "name": "에이비프로바이오",
+      "name": "루트K",
       "code": "195990",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -6930,6 +7008,12 @@
       "code": "214270",
       "market": "KOSDAQ",
       "suffix": ".KQ"
+    },
+    {
+      "name": "다이나믹디자인",
+      "code": "145210",
+      "market": "KOSPI",
+      "suffix": ".KS"
     },
     {
       "name": "다이나믹디자인",
@@ -7066,6 +7150,12 @@
     {
       "name": "셀바스헬스케어",
       "code": "208370",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "정다운",
+      "code": "208140",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -7238,14 +7328,14 @@
       "suffix": ".KQ"
     },
     {
-      "name": "아크솔루션스",
-      "code": "203690",
+      "name": "오늘이엔엠",
+      "code": "192410",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
     {
-      "name": "오늘이엔엠",
-      "code": "192410",
+      "name": "강동씨앤엘",
+      "code": "198440",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -7382,6 +7472,12 @@
       "suffix": ".KQ"
     },
     {
+      "name": "오이솔루션",
+      "code": "138080",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "한국정보인증",
       "code": "053300",
       "market": "KOSDAQ",
@@ -7402,6 +7498,12 @@
     {
       "name": "위월드",
       "code": "140660",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
+      "name": "코셋",
+      "code": "189350",
       "market": "KOSPI",
       "suffix": ".KS"
     },
@@ -7682,6 +7784,12 @@
       "suffix": ".KQ"
     },
     {
+      "name": "우리로",
+      "code": "046970",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "디젠스",
       "code": "113810",
       "market": "KOSDAQ",
@@ -7730,12 +7838,6 @@
       "suffix": ".KS"
     },
     {
-      "name": "코이즈",
-      "code": "121850",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "애경케미칼",
       "code": "161000",
       "market": "KOSPI",
@@ -7744,12 +7846,6 @@
     {
       "name": "네이블",
       "code": "153460",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
-      "name": "노블엠앤비",
-      "code": "106520",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -7802,6 +7898,12 @@
       "suffix": ".KQ"
     },
     {
+      "name": "남화토건",
+      "code": "091590",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "케이탑리츠",
       "code": "145270",
       "market": "KOSPI",
@@ -7840,6 +7942,12 @@
     {
       "name": "시큐브",
       "code": "131090",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "서암기계공업",
+      "code": "100660",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -8390,12 +8498,6 @@
       "suffix": ".KQ"
     },
     {
-      "name": "현대홈쇼핑",
-      "code": "057050",
-      "market": "KOSPI",
-      "suffix": ".KS"
-    },
-    {
       "name": "씨젠",
       "code": "096530",
       "market": "KOSDAQ",
@@ -8516,7 +8618,7 @@
       "suffix": ".KS"
     },
     {
-      "name": "엑스큐어",
+      "name": "퀀텀레일",
       "code": "070300",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -8566,12 +8668,6 @@
     {
       "name": "삼성생명",
       "code": "032830",
-      "market": "KOSPI",
-      "suffix": ".KS"
-    },
-    {
-      "name": "신세계푸드",
-      "code": "031440",
       "market": "KOSPI",
       "suffix": ".KS"
     },
@@ -8726,6 +8822,12 @@
       "suffix": ".KQ"
     },
     {
+      "name": "그린생명과학",
+      "code": "114450",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "디와이피엔에프",
       "code": "104460",
       "market": "KOSDAQ",
@@ -8826,12 +8928,6 @@
       "code": "042520",
       "market": "KOSDAQ",
       "suffix": ".KQ"
-    },
-    {
-      "name": "동양생명",
-      "code": "082640",
-      "market": "KOSPI",
-      "suffix": ".KS"
     },
     {
       "name": "NHN벅스",
@@ -9116,6 +9212,12 @@
       "suffix": ".KS"
     },
     {
+      "name": "부국철강",
+      "code": "026940",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
       "name": "KB금융",
       "code": "105560",
       "market": "KOSPI",
@@ -9162,12 +9264,6 @@
       "code": "011070",
       "market": "KOSPI",
       "suffix": ".KS"
-    },
-    {
-      "name": "아이엠",
-      "code": "101390",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
     },
     {
       "name": "웰크론한텍",
@@ -9374,14 +9470,14 @@
       "suffix": ".KS"
     },
     {
-      "name": "엑시온그룹",
-      "code": "069920",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
+      "name": "한전KPS",
+      "code": "051600",
+      "market": "KOSPI",
+      "suffix": ".KS"
     },
     {
-      "name": "알에프세미",
-      "code": "096610",
+      "name": "엑시온그룹",
+      "code": "069920",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -9710,7 +9806,7 @@
       "suffix": ".KQ"
     },
     {
-      "name": "나노캠텍",
+      "name": "LSK아이로봇",
       "code": "091970",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -9908,7 +10004,7 @@
       "suffix": ".KS"
     },
     {
-      "name": "루멘스",
+      "name": "루멘스바이오스",
       "code": "038060",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -10124,6 +10220,12 @@
       "suffix": ".KQ"
     },
     {
+      "name": "와이엔텍",
+      "code": "067900",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "케이엠",
       "code": "083550",
       "market": "KOSDAQ",
@@ -10196,6 +10298,12 @@
       "suffix": ".KQ"
     },
     {
+      "name": "와토스코리아",
+      "code": "079000",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "대한제강",
       "code": "084010",
       "market": "KOSPI",
@@ -10258,12 +10366,6 @@
     {
       "name": "엘오티베큠",
       "code": "083310",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
-      "name": "코스나인",
-      "code": "082660",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -10370,6 +10472,12 @@
       "suffix": ".KS"
     },
     {
+      "name": "금호타이어",
+      "code": "073240",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
       "name": "LIG아큐버",
       "code": "073490",
       "market": "KOSDAQ",
@@ -10408,6 +10516,12 @@
     {
       "name": "iMBC",
       "code": "052220",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "서산",
+      "code": "079650",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -10552,6 +10666,12 @@
     {
       "name": "유니퀘스트",
       "code": "077500",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
+      "name": "다스코",
+      "code": "058730",
       "market": "KOSPI",
       "suffix": ".KS"
     },
@@ -10958,6 +11078,12 @@
       "suffix": ".KS"
     },
     {
+      "name": "DSR제강",
+      "code": "069730",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
       "name": "이루온",
       "code": "065440",
       "market": "KOSDAQ",
@@ -11134,6 +11260,12 @@
     {
       "name": "오리엔트정공",
       "code": "065500",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "에이전트AI",
+      "code": "060900",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -11450,6 +11582,12 @@
       "suffix": ".KS"
     },
     {
+      "name": "광주신세계",
+      "code": "037710",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
       "name": "구영테크",
       "code": "053270",
       "market": "KOSDAQ",
@@ -11582,12 +11720,6 @@
       "suffix": ".KQ"
     },
     {
-      "name": "스타코링크",
-      "code": "060240",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "SY동아",
       "code": "041930",
       "market": "KOSDAQ",
@@ -11612,6 +11744,12 @@
       "suffix": ".KQ"
     },
     {
+      "name": "SFA",
+      "code": "056190",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "리노공업",
       "code": "058470",
       "market": "KOSDAQ",
@@ -11620,12 +11758,6 @@
     {
       "name": "성우테크론",
       "code": "045300",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
-      "name": "에스에프에이",
-      "code": "056190",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -11740,12 +11872,6 @@
     {
       "name": "메디콕스",
       "code": "054180",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
-      "name": "더테크놀로지",
-      "code": "043090",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -12112,12 +12238,6 @@
     {
       "name": "금화피에스시",
       "code": "036190",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
-      "name": "코다코",
-      "code": "046070",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -12548,6 +12668,12 @@
       "suffix": ".KQ"
     },
     {
+      "name": "EG",
+      "code": "037370",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
       "name": "감성코퍼레이션",
       "code": "036620",
       "market": "KOSDAQ",
@@ -12780,6 +12906,12 @@
       "code": "035460",
       "market": "KOSDAQ",
       "suffix": ".KQ"
+    },
+    {
+      "name": "화천기공",
+      "code": "000850",
+      "market": "KOSPI",
+      "suffix": ".KS"
     },
     {
       "name": "화천기공",
@@ -13064,12 +13196,6 @@
       "suffix": ".KQ"
     },
     {
-      "name": "바이온",
-      "code": "032980",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "와이지-원",
       "code": "019210",
       "market": "KOSDAQ",
@@ -13108,12 +13234,6 @@
     {
       "name": "원익",
       "code": "032940",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
-      "name": "원풍물산",
-      "code": "008290",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -13358,7 +13478,7 @@
       "suffix": ".KQ"
     },
     {
-      "name": "한글과컴퓨터",
+      "name": "한컴",
       "code": "030520",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -13562,7 +13682,7 @@
       "suffix": ".KS"
     },
     {
-      "name": "동원금속",
+      "name": "동원모빌리티",
       "code": "018500",
       "market": "KOSPI",
       "suffix": ".KS"
@@ -13576,6 +13696,12 @@
     {
       "name": "성우하이텍",
       "code": "015750",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "대신정보통신",
+      "code": "020180",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -13678,6 +13804,12 @@
     {
       "name": "한국선재",
       "code": "025550",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "DH오토웨어",
+      "code": "025440",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -13910,12 +14042,6 @@
       "suffix": ".KS"
     },
     {
-      "name": "일정실업",
-      "code": "008500",
-      "market": "KOSPI",
-      "suffix": ".KS"
-    },
-    {
       "name": "와이엠",
       "code": "007530",
       "market": "KOSDAQ",
@@ -14000,12 +14126,6 @@
       "suffix": ".KQ"
     },
     {
-      "name": "THE CUBE&",
-      "code": "013720",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "유니크",
       "code": "011320",
       "market": "KOSDAQ",
@@ -14014,6 +14134,12 @@
     {
       "name": "진로발효",
       "code": "018120",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "청보",
+      "code": "013720",
       "market": "KOSDAQ",
       "suffix": ".KQ"
     },
@@ -14594,6 +14720,12 @@
       "suffix": ".KS"
     },
     {
+      "name": "한국전력공사",
+      "code": "015760",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
       "name": "국도화학",
       "code": "007690",
       "market": "KOSPI",
@@ -14642,12 +14774,6 @@
       "suffix": ".KS"
     },
     {
-      "name": "경인전자",
-      "code": "009140",
-      "market": "KOSPI",
-      "suffix": ".KS"
-    },
-    {
       "name": "무림P&P",
       "code": "009580",
       "market": "KOSPI",
@@ -14656,6 +14782,12 @@
     {
       "name": "인디에프",
       "code": "014990",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
+      "name": "케이아이이",
+      "code": "009140",
       "market": "KOSPI",
       "suffix": ".KS"
     },
@@ -14690,7 +14822,7 @@
       "suffix": ".KS"
     },
     {
-      "name": "플루토스",
+      "name": "GMI벤처",
       "code": "019570",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -14774,12 +14906,6 @@
       "suffix": ".KS"
     },
     {
-      "name": "더존비즈온",
-      "code": "012510",
-      "market": "KOSPI",
-      "suffix": ".KS"
-    },
-    {
       "name": "보령",
       "code": "003850",
       "market": "KOSPI",
@@ -14846,6 +14972,12 @@
       "suffix": ".KS"
     },
     {
+      "name": "보해양조",
+      "code": "000890",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
       "name": "상상인증권",
       "code": "001290",
       "market": "KOSPI",
@@ -14864,7 +14996,7 @@
       "suffix": ".KS"
     },
     {
-      "name": "플레이그램",
+      "name": "MDS스피어",
       "code": "009810",
       "market": "KOSPI",
       "suffix": ".KS"
@@ -15338,6 +15470,12 @@
       "suffix": ".KS"
     },
     {
+      "name": "시알홀딩스",
+      "code": "000480",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
       "name": "현대약품",
       "code": "004310",
       "market": "KOSPI",
@@ -15448,6 +15586,12 @@
     {
       "name": "KBI동양철관",
       "code": "008970",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
+      "name": "디와이에이",
+      "code": "002880",
       "market": "KOSPI",
       "suffix": ".KS"
     },
@@ -15622,6 +15766,12 @@
     {
       "name": "GS글로벌",
       "code": "001250",
+      "market": "KOSPI",
+      "suffix": ".KS"
+    },
+    {
+      "name": "금호건설",
+      "code": "002990",
       "market": "KOSPI",
       "suffix": ".KS"
     },
@@ -15980,12 +16130,6 @@
       "suffix": ".KS"
     },
     {
-      "name": "카프로",
-      "code": "006380",
-      "market": "KOSPI",
-      "suffix": ".KS"
-    },
-    {
       "name": "롯데지주",
       "code": "004990",
       "market": "KOSPI",
@@ -16208,7 +16352,7 @@
       "suffix": ".KS"
     },
     {
-      "name": "세기상사",
+      "name": "우양피앤엘",
       "code": "002420",
       "market": "KOSPI",
       "suffix": ".KS"

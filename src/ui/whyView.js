@@ -1,73 +1,246 @@
-const { EmbedBuilder } = require('discord.js');
-const { COLORS, truncate } = require('../utils/discordUi');
+/**
 
-const SENTIMENT_ICON = {
-    positive: '🟢',
-    negative: '🔴',
-    neutral: '🟡',
-};
+ * STABLE UI v3.0 — /왜 퀀트 분석 (Discord Components V2)
 
-const IMPACT_LABEL = {
-    positive: '🟢 긍정',
-    negative: '🔴 부정',
+ */
+
+const {
+
+    ContainerBuilder,
+
+    TextDisplayBuilder,
+
+    SectionBuilder,
+
+    SeparatorBuilder,
+
+    ButtonBuilder,
+
+    ButtonStyle,
+
+    MessageFlags,
+
+    SeparatorSpacingSize,
+
+} = require('discord.js');
+
+const { COLORS } = require('../utils/discordUi');
+
+
+
+const WHY_UI_VERSION = '3.0.0';
+
+const TEXT_MAX = 3800;
+
+
+
+const FLOW_LABEL = {
+
+    strong: '🟢 강세',
+
     neutral: '🟡 중립',
+
+    weak: '🔴 약세',
+
 };
 
-function toStars(n) {
-    const filled = Math.max(1, Math.min(5, Number(n) || 3));
-    return '★'.repeat(filled) + '☆'.repeat(5 - filled);
+
+
+const OPTION_LABEL = {
+
+    undervalued: '🟢 저평가',
+
+    normal: '🟡 정상',
+
+    caution: '🟠 경계',
+
+    overheated: '🔴 과열',
+
+};
+
+
+
+function truncate(text, max = TEXT_MAX) {
+
+    if (!text) return '—';
+
+    const s = String(text).trim();
+
+    return s.length <= max ? s : s.slice(0, max - 3) + '...';
+
 }
 
-function buildCausesBlock(causes) {
-    if (!causes.length) {
-        return '명확한 원인은 확인되지 않음';
-    }
 
-    return causes
-        .map((c, i) => {
-            const icon = SENTIMENT_ICON[c.sentiment] || '🟡';
-            return `${i + 1}. ${icon} **${c.title}**\n${c.description}`;
-        })
-        .join('\n\n');
+
+function textDisplay(content) {
+
+    return new TextDisplayBuilder().setContent(truncate(content, TEXT_MAX));
+
 }
 
-function buildNewsBlock(summaries) {
-    if (!summaries.length) return '- 관련 뉴스 없음';
-    return summaries.map((s) => `- ${s}`).join('\n');
+
+
+function separator() {
+
+    return new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
+
 }
 
-function buildWhyPayload({ quote, question, analysis, windowHours = 24 }) {
-    const color = quote.isUp ? COLORS.up : COLORS.down;
-    const header = `🔎 **${quote.name}**, ${question}`;
 
-    const body = [
-        `**현재가:** ${quote.price}`,
-        `**등락률:** ${quote.changePct} (${quote.change})`,
-        `**거래량:** ${quote.volume}`,
-        '',
-        `**한줄 결론:**\n${analysis.oneLiner}`,
-        '',
-        '**주요 원인**',
-        buildCausesBlock(analysis.causes),
-        '',
-        '**관련 뉴스 요약:**',
-        buildNewsBlock(analysis.newsSummaries),
-        '',
-        `**시장 영향:** ${IMPACT_LABEL[analysis.marketImpact] || IMPACT_LABEL.neutral}`,
-        `**지속 가능성:** ${toStars(analysis.sustainability)}`,
-        '',
-        `**주의할 점:**\n${analysis.caution}`,
-    ].join('\n');
 
-    const embed = new EmbedBuilder()
-        .setColor(color)
-        .setDescription(truncate(body, 4000))
-        .setFooter({ text: `${quote.market} · AI 분석 · 최근 ${windowHours}시간` });
+function buildExpectationText(expectations) {
+
+    if (!expectations?.length) return '—';
+
+    return expectations.map((e) => `· ${e}`).join('\n');
+
+}
+
+
+
+function buildWhyContainer({ quote, analysis }) {
+
+    const accentColor = quote.isUp ? COLORS.up : COLORS.down;
+
+
+
+    const container = new ContainerBuilder().setAccentColor(accentColor);
+
+
+
+    container.addTextDisplayComponents(
+
+        textDisplay(`# 📈 ${quote.name}\n\n🔥 ${analysis.headline}`)
+
+    );
+
+
+
+    container.addSeparatorComponents(separator());
+
+
+
+    container.addSectionComponents(
+
+        new SectionBuilder()
+
+            .addTextDisplayComponents(
+
+                textDisplay(
+
+                    [
+
+                        `${quote.price} · **${quote.changePct}** · ${quote.change}`,
+
+                        `거래량 ${quote.volume}`,
+
+                    ].join('\n')
+
+                )
+
+            )
+
+            .setButtonAccessory(
+
+                new ButtonBuilder()
+
+                    .setCustomId('why_quote_badge')
+
+                    .setLabel(quote.changePct.replace(/[+-]/, '').slice(0, 12))
+
+                    .setEmoji(quote.isUp ? '📈' : '📉')
+
+                    .setStyle(quote.isUp ? ButtonStyle.Success : ButtonStyle.Danger)
+
+                    .setDisabled(true)
+
+            )
+
+    );
+
+
+
+    container.addSeparatorComponents(separator());
+
+
+
+    container.addTextDisplayComponents(
+
+        textDisplay(
+
+            [
+
+                '### 🧠 시장 기대',
+
+                buildExpectationText(analysis.marketExpectation),
+
+                '',
+
+                '### 💰 자금 흐름',
+
+                FLOW_LABEL[analysis.flowSignal] || FLOW_LABEL.neutral,
+
+                '',
+
+                '### ⚡ 옵션 신호',
+
+                OPTION_LABEL[analysis.optionSignal] || OPTION_LABEL.normal,
+
+                '',
+
+                '### 🎯 액션',
+
+                `**${analysis.action}** (${analysis.confidence}/100)`,
+
+                '',
+
+                '### ⚠️ 리스크',
+
+                analysis.risk,
+
+            ].join('\n')
+
+        )
+
+    );
+
+
+
+    container.addTextDisplayComponents(
+
+        textDisplay(`-# ${quote.market} · AI 퀀트 분석 · v${WHY_UI_VERSION}`)
+
+    );
+
+
+
+    return container;
+
+}
+
+
+
+function buildWhyPayload({ quote, analysis }) {
 
     return {
-        content: header,
-        embeds: [embed],
+
+        flags: MessageFlags.IsComponentsV2,
+
+        components: [buildWhyContainer({ quote, analysis })],
+
     };
+
 }
 
-module.exports = { buildWhyPayload };
+
+
+module.exports = {
+
+    WHY_UI_VERSION,
+
+    buildWhyPayload,
+
+    buildWhyContainer,
+
+};
+

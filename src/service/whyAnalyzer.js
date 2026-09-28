@@ -5,6 +5,7 @@ const { fetchCalendarEvents } = require('../utils/fetchCalendar');
 const { callLLM } = require('./llmClient');
 const { getWhyQuote } = require('./whyQuote');
 const { getWatchlistQuote } = require('./watchlistQuote');
+const { fetchWhyMarketData } = require('./whyMarketData');
 
 const parser = new RSSParser({ timeout: 5000 });
 
@@ -28,26 +29,42 @@ const PEER_MAP = {
     AAPL: ['MSFT', 'GOOGL'],
 };
 
-const SYSTEM_PROMPT = `당신은 주식 시장 분석가입니다. 종목이 오늘 왜 올랐거나 내렸는지 원인을 분석합니다.
+const VALID_ACTIONS = ['강력매수', '매수후보', '관망', '일부매도', '매도경고'];
+const VALID_FLOW = ['strong', 'neutral', 'weak'];
+const VALID_OPTION = ['undervalued', 'normal', 'caution', 'overheated'];
 
-규칙:
-- 뉴스 제목을 그대로 복사하지 마세요. 투자자가 이해하기 쉬운 말로 요약하세요.
-- 확실하지 않은 내용은 단정하지 말고 "~ 가능성이 있습니다"로 표현하세요.
-- 주요 원인은 최대 3개만 작성하세요.
-- 종목 직접 뉴스가 적어도 섹터 흐름, 시장 지수, 거래량, 동종업계 움직임을 활용해 보조 원인을 제시하세요.
-- "명확한 원인은 확인되지 않음"만 단독으로 쓰지 마세요. 뉴스가 부족하면 "뉴스 기반 직접 원인은 제한적이지만, 수급/섹터 영향 가능성" 형태로 작성하세요.
-- JSON만 출력하세요.
+const SYSTEM_PROMPT = `당신은 헤지펀드 퀀트 애널리스트, 옵션 트레이더, 기관 투자자 수준의 시장 분석 AI입니다.
 
-출력 스키마:
+내부적으로 아래 7단계를 깊게 분석한 뒤 최종 결론만 JSON으로 출력하세요.
+
+1. 뉴스·공시·실적·리포트·업종 — 주가를 움직이는 핵심 원인
+2. 수급 — 외국인·기관·개인 자금 흐름
+3. 거래량 — 평균 대비 신뢰도
+4. 옵션/변동성 — IV·IV Rank·P/C·OI (IV 상승=변동성 기대, 상승 신호 아님)
+5. 시장 기대 — 가격에 이미 반영된 내러티브
+6. 과열도 — IV Rank·RSI·단기 급등·거래량 과열
+7. 종합 액션 — 강력매수/매수후보/관망/일부매도/매도경고 + 신뢰도 0~100
+
+판단 규칙:
+- 강력매수: 수급 강함, 거래량 증가, 시장 기대 존재, IV 과열 아님, 상승 재료 초기
+- 매수후보: 상승 재료, 수급 양호, 시장 기대 존재
+- 관망: 방향성 부족, 신호 혼재
+- 일부매도: 기대 과열, 단기 급등, IV Rank 높음
+- 매도경고: 풋 증가·기관/외국인 매도·악재
+
+출력 규칙:
+- headline·marketExpectation·risk는 숫자 나열 없이 짧은 해석만
+- marketExpectation은 1~2개
+- JSON만 출력
+
 {
-  "oneLiner": "20~80자 한줄 결론",
-  "causes": [
-    { "sentiment": "positive|negative|neutral", "title": "원인 제목", "description": "1~2줄 설명" }
-  ],
-  "newsSummaries": ["뉴스 요약1", "뉴스 요약2", "뉴스 요약3"],
-  "marketImpact": "positive|neutral|negative",
-  "sustainability": 1,
-  "caution": "주의할 점 1~2줄"
+  "headline": "20~40자 한줄 결론",
+  "marketExpectation": ["가장 중요한 기대 1", "선택적 기대 2"],
+  "flowSignal": "strong|neutral|weak",
+  "optionSignal": "undervalued|normal|caution|overheated",
+  "action": "강력매수|매수후보|관망|일부매도|매도경고",
+  "confidence": 0,
+  "risk": "가장 큰 리스크 한 줄"
 }`;
 
 function getTzParts(timeZone) {
@@ -243,33 +260,6 @@ async function collectPeerContext(item) {
     return lines;
 }
 
-function buildVolumeContext(quote) {
-    if (!quote.volumeRatio) {
-        return { signal: 'unknown', line: `거래량: ${quote.volume}`, description: null };
-    }
-
-    if (quote.volumeRatio >= 1.5) {
-        return {
-            signal: 'high',
-            line: `거래량: ${quote.volume} (평균 대비 ${quote.volumeRatio.toFixed(1)}배)`,
-            description: `거래량이 평균보다 크게 증가해 ${quote.isUp ? '매수' : '매도'} 수급이 유입된 가능성이 있습니다.`,
-        };
-    }
-    if (quote.volumeRatio <= 0.7) {
-        return {
-            signal: 'low',
-            line: `거래량: ${quote.volume} (평균 대비 ${quote.volumeRatio.toFixed(1)}배)`,
-            description: '거래량은 평균 이하로, 뉴스보다 관망세·저유동성 영향 가능성이 있습니다.',
-        };
-    }
-
-    return {
-        signal: 'normal',
-        line: `거래량: ${quote.volume} (평균 대비 ${quote.volumeRatio.toFixed(1)}배)`,
-        description: '거래량은 평균 수준입니다.',
-    };
-}
-
 function extractJson(text) {
     const match = text.match(/\{[\s\S]*\}/);
     if (!match) return null;
@@ -280,136 +270,129 @@ function extractJson(text) {
     }
 }
 
-function clampCauses(causes) {
-    if (!Array.isArray(causes)) return [];
-    return causes.slice(0, 3).map((c) => ({
-        sentiment: ['positive', 'negative', 'neutral'].includes(c.sentiment) ? c.sentiment : 'neutral',
-        title: String(c.title || '원인 미확인').slice(0, 80),
-        description: String(c.description || '').slice(0, 300),
-    }));
+function inferActionFromSignals(quote, marketData) {
+    const { flow, options, volumeContext, tech } = marketData;
+    const overheated =
+        options.signal === 'overheated' ||
+        options.signal === 'caution' ||
+        (tech?.rsi != null && tech.rsi >= 72) ||
+        (tech?.ret5d != null && tech.ret5d >= 12);
+
+    if (flow.signal === 'weak' && !quote.isUp) {
+        return { action: '매도경고', confidence: 62 };
+    }
+    if (overheated && quote.isUp) {
+        return { action: '일부매도', confidence: 58 };
+    }
+    if (flow.signal === 'strong' && quote.isUp && volumeContext.signal === 'high' && !overheated) {
+        return { action: '강력매수', confidence: 68 };
+    }
+    if (flow.signal === 'strong' && quote.isUp) {
+        return { action: '매수후보', confidence: 60 };
+    }
+    if (flow.signal === 'strong' && !quote.isUp && options.signal === 'undervalued') {
+        return { action: '매수후보', confidence: 55 };
+    }
+    return { action: '관망', confidence: 50 };
 }
 
-function buildFallbackAnalysis(quote, ctx) {
-    const causes = [];
-    const isUp = quote.isUp;
-    const upDown = isUp ? '상승' : '하락';
+function buildFallbackAnalysis(quote, ctx, marketData) {
     const sectorLabel = SECTOR_LABEL[ctx.primarySector] || '시장';
+    const direction = quote.isUp ? '상승' : '하락';
+    const { flow, options, volumeContext } = marketData;
+    const inferred = inferActionFromSignals(quote, marketData);
 
-    if (ctx.indexTrend === 'up' || ctx.indexTrend === 'down') {
-        const aligned =
-            (isUp && ctx.indexTrend === 'up') || (!isUp && ctx.indexTrend === 'down');
-        causes.push({
-            sentiment: ctx.indexTrend === 'up' ? 'positive' : 'negative',
-            title: aligned ? '시장 지수 동반' : '시장 지수와 괴리',
-            description: aligned
-                ? `${sectorLabel}·대형 지수 흐름과 같은 방향으로 움직인 가능성이 있습니다.`
-                : `지수와 다른 방향으로 움직여 종목 개별 수급 영향 가능성이 있습니다.`,
-        });
+    const expectations = [];
+    if (ctx.directNewsCount > 0) {
+        expectations.push(`${sectorLabel} 관련 이슈가 ${direction} 재료로 작용`);
+    } else if (ctx.indexTrend !== 'neutral') {
+        expectations.push(`시장 지수 ${ctx.indexTrend === 'up' ? '강세' : '약세'} 반영`);
+    } else {
+        expectations.push(`${sectorLabel} 업종 내러티브·수급 반영`);
     }
 
-    if (ctx.sectorNews.length > 0) {
-        causes.push({
-            sentiment: isUp ? 'positive' : 'negative',
-            title: isUp ? '섹터 강세' : '섹터 약세',
-            description: `${sectorLabel} 관련 이슈가 업종 전반에 영향을 준 가능성이 있습니다.`,
-        });
+    if (volumeContext.signal === 'high') {
+        expectations.push(quote.isUp ? '수급 유입 기대' : '차익·리스크오프 기대');
     }
 
-    if (ctx.volumeContext.signal === 'high') {
-        causes.push({
-            sentiment: isUp ? 'positive' : 'negative',
-            title: '거래량 증가',
-            description: ctx.volumeContext.description,
-        });
+    let risk = '단기 변동성·뉴스 추가 확인 필요';
+    if (options.signal === 'overheated' || options.signal === 'caution') {
+        risk = '변동성·과열 구간 — 급등락 주의';
+    } else if (flow.signal === 'weak') {
+        risk = '외국인·기관 매도 압력 지속 가능';
     }
 
-    if (ctx.peerLines.length > 0) {
-        causes.push({
-            sentiment: 'neutral',
-            title: '동종업계 연동',
-            description: `동종 종목 흐름: ${ctx.peerLines.join(' · ')}`,
-        });
-    }
-
-    if (ctx.windowHours >= 48 && causes.length < 3) {
-        causes.push({
-            sentiment: 'neutral',
-            title: '주말 뉴스 반영 가능성',
-            description:
-                '직접 뉴스는 제한적이나 주말·전일 이슈가 장 초반에 반영됐을 가능성이 있습니다.',
-        });
-    }
-
-    if (causes.length === 0) {
-        causes.push({
-            sentiment: 'neutral',
-            title: '수급·섹터 영향',
-            description: `뉴스 기반 직접 원인은 제한적이나, ${sectorLabel} 수급과 시장 분위기가 ${upDown}에 영향을 준 가능성이 있습니다.`,
-        });
-    }
-
-    const volumeHint =
-        ctx.volumeContext.signal === 'high'
-            ? '거래량 증가'
-            : ctx.volumeContext.signal === 'low'
-              ? '저조한 거래량'
-              : '수급';
-
-    const oneLiner =
-        ctx.directNewsCount === 0
-            ? `뉴스 기반 직접 원인은 제한적이지만, ${sectorLabel} ${isUp ? '강세' : '약세'}와 ${volumeHint}가 ${upDown}에 영향을 준 것으로 보입니다.`
-            : `직접 뉴스 외에도 ${sectorLabel} 흐름과 ${volumeHint}가 ${upDown}에 추가 영향을 준 것으로 보입니다.`;
-
-    const sectorNewsSummaries = ctx.sectorNews
-        .slice(0, 3)
-        .map((n) => (n.summary || n.title).replace(/\s+/g, ' ').trim().slice(0, 100));
+    const headline =
+        ctx.directNewsCount > 0
+            ? `${sectorLabel} 이슈와 ${flow.summary}가 ${direction}을 이끈 것으로 보임`
+            : `뉴스는 제한적이나 ${flow.summary}가 ${direction} 방향성 형성`;
 
     return {
-        oneLiner: oneLiner.slice(0, 100),
-        causes: clampCauses(causes).slice(0, 3),
-        newsSummaries: sectorNewsSummaries.length ? sectorNewsSummaries : ['관련 뉴스 없음 — 섹터·수급 기반 보조 분석'],
-        marketImpact: isUp ? 'positive' : 'negative',
-        sustainability: ctx.volumeContext.signal === 'high' ? 3 : 2,
-        caution: '뉴스·공시 추가 확인이 필요하며, 장 초반 변동성에 유의하세요.',
-        insufficient: false,
+        headline: headline.slice(0, 60),
+        marketExpectation: expectations.slice(0, 2),
+        flowSignal: flow.signal,
+        optionSignal: options.signal,
+        action: inferred.action,
+        confidence: inferred.confidence,
+        risk: risk.slice(0, 80),
     };
 }
 
-function normalizeAnalysis(raw, quote, ctx) {
-    const causes = clampCauses(raw?.causes);
-    const hasDirectNews = ctx.directNewsCount > 0;
-    const hasUsefulCauses = causes.length > 0;
-    const vagueOnly =
-        raw?.oneLiner?.includes('명확한 원인은 확인되지 않') && !hasUsefulCauses;
+function normalizeAnalysis(raw, quote, ctx, marketData) {
+    const fallback = () => buildFallbackAnalysis(quote, ctx, marketData);
 
-    if (!raw || vagueOnly || (!hasDirectNews && !hasUsefulCauses)) {
-        return buildFallbackAnalysis(quote, ctx);
-    }
+    if (!raw?.headline) return fallback();
 
-    if (!hasUsefulCauses) {
-        return buildFallbackAnalysis(quote, ctx);
-    }
+    const action = VALID_ACTIONS.includes(raw.action) ? raw.action : fallback().action;
+    const flowSignal = VALID_FLOW.includes(raw.flowSignal)
+        ? raw.flowSignal
+        : marketData.flow.signal;
+    const optionSignal = VALID_OPTION.includes(raw.optionSignal)
+        ? raw.optionSignal
+        : marketData.options.signal;
+    const confidence = Math.max(0, Math.min(100, Number(raw.confidence) || fallback().confidence));
 
-    const sustainability = Math.max(1, Math.min(5, Number(raw.sustainability) || 3));
+    const expectations = (Array.isArray(raw.marketExpectation) ? raw.marketExpectation : [])
+        .map((s) => String(s).trim())
+        .filter(Boolean)
+        .slice(0, 2);
 
     return {
-        oneLiner: String(
-            raw.oneLiner ||
-                `뉴스와 시장 흐름을 종합하면 ${quote.isUp ? '상승' : '하락'} 요인이 복합적으로 작용한 것으로 보입니다.`
-        ).slice(0, 100),
-        causes,
-        newsSummaries: (Array.isArray(raw.newsSummaries) ? raw.newsSummaries : [])
-            .slice(0, 3)
-            .map((s) => String(s).slice(0, 120)),
-        marketImpact: ['positive', 'negative', 'neutral'].includes(raw.marketImpact)
-            ? raw.marketImpact
-            : quote.isUp
-              ? 'positive'
-              : 'negative',
-        sustainability,
-        caution: String(raw.caution || '단기 변동성에 유의하세요.').slice(0, 200),
-        insufficient: false,
+        headline: String(raw.headline).slice(0, 60),
+        marketExpectation: expectations.length ? expectations : fallback().marketExpectation,
+        flowSignal,
+        optionSignal,
+        action,
+        confidence,
+        risk: String(raw.risk || fallback().risk).slice(0, 80),
     };
+}
+
+function buildFlowBlock(marketData) {
+    const { flow, flowRaw } = marketData;
+    if (!flowRaw) {
+        return [flow.summary, '(미국주 — 외국인·기관 일별 수급 미제공, 거래량·뉴스로 추정)'].join('\n');
+    }
+
+    const { today, sum5 } = flowRaw;
+    return [
+        `오늘 — 외국인 ${today.foreign >= 0 ? '순매수' : '순매도'}, 기관 ${today.institution >= 0 ? '순매수' : '순매도'}, 개인 ${today.retail >= 0 ? '순매수' : '순매도'}`,
+        `${sum5.foreign + sum5.institution >= 0 ? '5일 누적 외국인·기관 순매수' : '5일 누적 외국인·기관 순매도'}`,
+        `종합: ${flow.summary}`,
+    ].join('\n');
+}
+
+function buildOptionsBlock(marketData) {
+    const { options, tech } = marketData;
+    const lines = [options.summary, options.note];
+
+    if (tech) {
+        if (tech.ivRankProxy != null) lines.push(`HV 백분위(IV Rank 대체): ${tech.ivRankProxy.toFixed(0)}%`);
+        if (tech.rsi != null) lines.push(`RSI: ${tech.rsi.toFixed(1)}`);
+        if (tech.ret5d != null) lines.push(`5일 수익률: ${tech.ret5d.toFixed(1)}%`);
+    }
+
+    return lines.join('\n');
 }
 
 async function analyzeWhy(item) {
@@ -422,21 +405,19 @@ async function analyzeWhy(item) {
     const stockSectors = detectStockSectors(item);
     const primarySector = stockSectors.find((s) => s !== 'general') || 'general';
 
-    const [{ all: cachedNews }, indexRows, calendarLines, peerLines] = await Promise.all([
+    const [{ all: cachedNews }, indexRows, calendarLines, peerLines, marketData] = await Promise.all([
         fetchNewsExtended(windowHours),
         collectIndexContext(item),
         collectCalendarContext(),
         collectPeerContext(item),
+        fetchWhyMarketData(item, quote),
     ]);
 
     const newsItems = await collectStockNews(item, cachedNews, windowHours);
     const sectorNews = collectSectorNews(stockSectors, cachedNews);
-    const volumeContext = buildVolumeContext(quote);
+    const { volumeContext } = marketData;
     const indexLines = indexRows.map((i) => `${i.label}: ${i.data.price} (${i.data.change})`);
     const idxTrend = indexTrend(indexRows);
-
-    const direction = quote.isUp ? '상승' : '하락';
-    const question = quote.isUp ? '오늘 왜 오르지?' : '오늘 왜 내리지?';
 
     const ctx = {
         windowHours,
@@ -459,61 +440,54 @@ async function analyzeWhy(item) {
     const userPrompt = [
         `종목: ${quote.name} (${item.kind === 'us' ? item.ticker : item.code})`,
         `시장: ${quote.market}`,
-        `뉴스 조회 범위: 최근 ${windowHours}시간`,
-        `오늘 ${direction} (${question})`,
+        `뉴스 조회: 최근 ${windowHours}시간`,
         '',
         '[시세]',
-        `현재가: ${quote.price}`,
-        `등락: ${quote.change} (${quote.changePct})`,
+        `현재가 ${quote.price}, 등락 ${quote.change} (${quote.changePct})`,
         volumeContext.line,
+        volumeContext.description || '',
+        '',
+        '[수급]',
+        buildFlowBlock(marketData),
+        '',
+        '[변동성·옵션 대체]',
+        buildOptionsBlock(marketData),
         '',
         '[시장 지수]',
-        indexLines.length ? indexLines.join('\n') : '(지수 데이터 없음)',
-        `지수 종합 흐름: ${idxTrend === 'up' ? '상승' : idxTrend === 'down' ? '하락' : '보합'}`,
+        indexLines.length ? indexLines.join('\n') : '(없음)',
+        `지수 흐름: ${idxTrend === 'up' ? '상승' : idxTrend === 'down' ? '하락' : '보합'}`,
         '',
         '[섹터]',
-        `추정 섹터: ${SECTOR_LABEL[primarySector] || primarySector}`,
+        SECTOR_LABEL[primarySector] || primarySector,
         sectorBlock,
         '',
         '[동종업계]',
-        peerLines.length ? peerLines.join('\n') : '(동종 종목 데이터 없음)',
+        peerLines.length ? peerLines.join('\n') : '(없음)',
         '',
-        '[경제 일정 영향]',
-        calendarLines.length ? calendarLines.join('\n') : '(오늘 주요 일정 없음)',
+        '[경제 일정]',
+        calendarLines.length ? calendarLines.join('\n') : '(없음)',
         '',
-        `[최근 ${windowHours}시간 종목 직접 뉴스]`,
+        '[종목 뉴스]',
         newsBlock,
         '',
-        `위 정보를 종합해 ${quote.name}이 오늘 ${direction}한 원인을 분석하세요.`,
-        '직접 뉴스가 없으면 섹터·지수·거래량·동종업계로 보조 분석하세요.',
-        '"명확한 원인은 확인되지 않음"만 단독 출력하지 마세요.',
+        '7단계 내부 분석 후 JSON만 출력하세요. headline·risk는 숫자 나열 없이 짧게.',
     ].join('\n');
 
     let analysis;
     try {
         const raw = await callLLM(SYSTEM_PROMPT, userPrompt);
-        analysis = normalizeAnalysis(extractJson(raw), quote, ctx);
-
-        if (analysis.newsSummaries.length === 0 || analysis.newsSummaries[0] === '관련 뉴스 없음') {
-            const direct = newsItems.slice(0, 3).map((n) =>
-                (n.summary || n.title).replace(/\s+/g, ' ').trim().slice(0, 100)
-            );
-            const sector = sectorNews.slice(0, 3).map((n) =>
-                (n.summary || n.title).replace(/\s+/g, ' ').trim().slice(0, 100)
-            );
-            analysis.newsSummaries = direct.length ? direct : sector.length ? sector : analysis.newsSummaries;
-        }
+        analysis = normalizeAnalysis(extractJson(raw), quote, ctx, marketData);
     } catch (e) {
         console.error('[왜] LLM 분석 실패:', e.message);
-        analysis = buildFallbackAnalysis(quote, ctx);
+        analysis = buildFallbackAnalysis(quote, ctx, marketData);
     }
 
     return {
         item,
         quote,
-        question,
         analysis,
         windowHours,
+        marketData,
     };
 }
 

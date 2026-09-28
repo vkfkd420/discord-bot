@@ -3,7 +3,14 @@
  * 사용자 명시 요청 없이 embed 구조·첨부 .md 방식을 변경하지 말 것.
  */
 const { EmbedBuilder, AttachmentBuilder } = require('discord.js');
-const { buildBriefingEmbeds, buildIndicesEmbed, chunkEmbeds, sanitizeEmbeds } = require('../utils/discordUi');
+const {
+    buildBriefingEmbeds,
+    buildIndicesEmbed,
+    chunkEmbeds,
+    chunkEmbedsOneByOne,
+    sanitizeEmbeds,
+    embedCharCount,
+} = require('../utils/discordUi');
 
 function buildMarkdownAttachment(markdown, label) {
     const safeLabel = String(label).replace(/[^\w가-힣-]/g, '_');
@@ -26,28 +33,78 @@ function prepareBriefingEmbeds(markdown, indices, label, generatedAt) {
     return sanitizeEmbeds([header, indicesEmbed, ...sectionEmbeds]);
 }
 
+function logChunkStats(chunks) {
+    console.log(
+        `[브리핑] embed ${chunks.reduce((n, c) => n + c.length, 0)}개 → 메시지 ${chunks.length}개`,
+        chunks
+            .map((c, i) => `#${i + 1}:${c.length}ea/${c.reduce((s, e) => s + embedCharCount(e), 0)}ch`)
+            .join(' ')
+    );
+}
+
+async function sendChunkWithRetry(sendFn, embeds) {
+    try {
+        await sendFn(embeds);
+        return 1;
+    } catch (err) {
+        console.error(
+            `[브리핑] 묶음 실패 (${embeds.length}개, ${embeds.reduce((s, e) => s + embedCharCount(e), 0)}ch):`,
+            err.message
+        );
+    }
+
+    let sent = 0;
+    for (const single of chunkEmbedsOneByOne(embeds)) {
+        try {
+            await sendFn(single);
+            sent++;
+        } catch (err) {
+            console.error('[브리핑] 단일 embed 실패:', err.message);
+        }
+    }
+    return sent;
+}
+
+async function deliverBriefingChunks(chunks, { buildContent, sendFirst, sendNext }) {
+    logChunkStats(chunks);
+    let sent = 0;
+    let firstDelivered = false;
+
+    for (let i = 0; i < chunks.length; i++) {
+        const sendFn = async (embeds) => {
+            const payload = { content: buildContent(i, chunks.length), embeds };
+            if (!firstDelivered) {
+                await sendFirst(payload);
+                firstDelivered = true;
+            } else {
+                await sendNext(payload);
+            }
+        };
+
+        sent += await sendChunkWithRetry(sendFn, chunks[i]);
+    }
+
+    return sent;
+}
+
 async function sendBriefingToChannel(channel, { markdown, indices, label, generatedAt }) {
     const mdFile = buildMarkdownAttachment(markdown, label);
-    const allEmbeds = prepareBriefingEmbeds(markdown, indices, label, generatedAt);
-    const chunks = chunkEmbeds(allEmbeds, 5);
+    const chunks = chunkEmbeds(prepareBriefingEmbeds(markdown, indices, label, generatedAt));
 
-    try {
-        await channel.send({
-            content: chunks.length > 1 ? `📢 **투자 브리핑** (1/${chunks.length})` : '📢 **투자 브리핑**',
-            embeds: chunks[0],
-            files: [mdFile],
-        });
+    const sent = await deliverBriefingChunks(chunks, {
+        buildContent: (i, total) =>
+            i === 0
+                ? total > 1
+                    ? `📢 **투자 브리핑** (1/${total})`
+                    : '📢 **투자 브리핑**'
+                : `📋 **투자 브리핑** (${i + 1}/${total})`,
+        sendFirst: (payload) => channel.send({ ...payload, files: [mdFile] }),
+        sendNext: (payload) => channel.send(payload),
+    });
 
-        for (let i = 1; i < chunks.length; i++) {
-            await channel.send({
-                content: `📋 **투자 브리핑** (${i + 1}/${chunks.length})`,
-                embeds: chunks[i],
-            });
-        }
-    } catch (err) {
-        console.error('브리핑 embed 전송 실패, md만 전송:', err.message);
+    if (sent === 0) {
         await channel.send({
-            content: '📢 **투자 브리핑** — embed 제한으로 전문 파일로 전달합니다.',
+            content: '📢 **투자 브리핑** — embed 전송에 실패해 `.md` 전문만 첨부합니다.',
             embeds: sanitizeEmbeds([buildHeaderEmbed(label, generatedAt), buildIndicesEmbed(indices)]),
             files: [mdFile],
         });
@@ -56,26 +113,20 @@ async function sendBriefingToChannel(channel, { markdown, indices, label, genera
 
 async function replyBriefing(interaction, { markdown, indices, label, generatedAt }) {
     const mdFile = buildMarkdownAttachment(markdown, label);
-    const allEmbeds = prepareBriefingEmbeds(markdown, indices, label, generatedAt);
-    const chunks = chunkEmbeds(allEmbeds, 5);
+    const chunks = chunkEmbeds(prepareBriefingEmbeds(markdown, indices, label, generatedAt));
 
-    try {
-        await interaction.editReply({
-            content: '📢 **투자 브리핑** (수동) · 카드 + `.md` 전문',
-            embeds: chunks[0],
-            files: [mdFile],
-        });
+    const sent = await deliverBriefingChunks(chunks, {
+        buildContent: (i, total) =>
+            i === 0
+                ? '📢 **투자 브리핑** (수동) · 카드 + `.md` 전문'
+                : `📋 **브리핑 계속** (${i + 1}/${total})`,
+        sendFirst: (payload) => interaction.editReply({ ...payload, files: [mdFile] }),
+        sendNext: (payload) => interaction.followUp(payload),
+    });
 
-        for (let i = 1; i < chunks.length; i++) {
-            await interaction.followUp({
-                content: `📋 **브리핑 계속** (${i + 1}/${chunks.length})`,
-                embeds: chunks[i],
-            });
-        }
-    } catch (err) {
-        console.error('브리핑 embed 전송 실패, md만 전송:', err.message);
+    if (sent === 0) {
         await interaction.editReply({
-            content: '📢 **투자 브리핑** — embed 제한으로 전문 파일로 전달합니다.',
+            content: '📢 **투자 브리핑** — embed 전송에 실패해 `.md` 전문만 첨부합니다.',
             embeds: sanitizeEmbeds([buildHeaderEmbed(label, generatedAt), buildIndicesEmbed(indices)]),
             files: [mdFile],
         });

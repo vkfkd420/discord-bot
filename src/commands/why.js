@@ -10,13 +10,17 @@ const { buildWhyPayload } = require('../ui/whyView');
 
 async function runWhyAnalysis(interaction, item) {
     const result = await analyzeWhy(item);
-    await interaction.editReply({ ...buildWhyPayload(result), components: [] });
+    await interaction.editReply({
+        ...buildWhyPayload(result),
+        content: null,
+        embeds: [],
+    });
 }
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('왜')
-        .setDescription('종목이 오늘 왜 올랐는지/내렸는지 원인을 분석합니다')
+        .setDescription('종목의 시장 기대·수급·옵션 신호를 분석해 매수/관망/매도 관점을 제시합니다')
         .addStringOption((opt) =>
             opt
                 .setName('종목')
