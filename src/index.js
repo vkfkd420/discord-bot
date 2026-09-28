@@ -7,10 +7,12 @@ const briefingCommand = require('./commands/briefing');
 const calendarCommand = require('./commands/calendar');
 const watchlistCommands = require('./commands/watchlist');
 const whyCommand = require('./commands/why');
+const devIssueCommand = require('./commands/devissue');
 const { sendQuoteEmbed } = require('./commands/stock');
 const { loadCache, updateStockCache, searchStock } = require('./service/stockSearch');
 const { registerScheduler } = require('./scheduler');
 const { warmNewsCache } = require('./utils/fetchNews');
+const { startAssistantBot } = require('./assistant/bot');
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
@@ -23,6 +25,7 @@ for (const cmd of watchlistCommands.filter((c) => c.data)) {
     client.commands.set(cmd.data.name, cmd);
 }
 client.commands.set(whyCommand.data.name, whyCommand);
+client.commands.set(devIssueCommand.data.name, devIssueCommand);
 
 client.once('ready', async () => {
     console.log(`✅ 봇 로그인 성공: ${client.user.tag}`);
@@ -43,6 +46,7 @@ client.once('ready', async () => {
                     calendarCommand.data.toJSON(),
                     ...watchlistCommands.filter((c) => c.data).map((c) => c.data.toJSON()),
                     whyCommand.data.toJSON(),
+                    devIssueCommand.data.toJSON(),
                 ],
             }
         );
@@ -59,6 +63,9 @@ client.once('ready', async () => {
 
     // RSS 캐시 미리 로드 (첫 /뉴스·/브리핑 응답 지연 방지)
     warmNewsCache();
+
+    // 자연어 AI 비서 (별도 디스코드 애플리케이션, 멘션 시 주가봇/DevLog AI 도구 호출)
+    startAssistantBot();
 });
 
 client.on('interactionCreate', async (interaction) => {
