@@ -51,7 +51,7 @@ function parseBriefingSections(markdown) {
 
 const DISCORD_EMBED_MAX = 4000;
 const DISCORD_DESC_MAX = 4096;
-const MESSAGE_EMBED_TOTAL_MAX = 5800;
+const MESSAGE_EMBED_TOTAL_MAX = 4500;
 const MAX_EMBEDS_PER_MESSAGE = 10;
 const FIELD_VALUE_MAX = 900;
 

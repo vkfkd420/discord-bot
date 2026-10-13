@@ -2,6 +2,9 @@ const cron = require('node-cron');
 const { generateInvestmentBriefing } = require('./service/briefingGenerator');
 const { sendBriefingToChannel } = require('./service/briefingDelivery');
 const { sendDevIssuesToChannel } = require('./service/devIssueDelivery');
+const { findOrCreateDailyThread } = require('./service/dailyThread');
+
+const BRIEFING_THREAD_PREFIX = '📈 오늘의 주식 · ';
 
 const BRIEFING_SCHEDULE = [
     { cron: '30 8 * * *', label: '08:30', greeting: '☀️ **오전 브리핑**' },
@@ -29,8 +32,13 @@ async function sendDailyBriefing(client, { label, greeting }) {
 
     try {
         const briefing = await generateInvestmentBriefing(label);
-        await channel.send({ content: greeting });
-        await sendBriefingToChannel(channel, briefing);
+        const thread = await findOrCreateDailyThread(channel, {
+            prefix: BRIEFING_THREAD_PREFIX,
+            reason: '투자 브리핑',
+        });
+        const target = thread || channel;
+        await target.send({ content: greeting });
+        await sendBriefingToChannel(target, briefing);
         console.log(`[${new Date().toLocaleString('ko-KR')}] 브리핑 전송 완료 (${label})`);
     } catch (e) {
         console.error(`브리핑 전송 실패 (${label}):`, e.message);
