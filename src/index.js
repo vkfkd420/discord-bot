@@ -13,6 +13,7 @@ const { loadCache, updateStockCache, searchStock } = require('./service/stockSea
 const { registerScheduler } = require('./scheduler');
 const { warmNewsCache } = require('./utils/fetchNews');
 const { startAssistantBot } = require('./assistant/bot');
+const { CARD_BUTTON_PREFIX } = require('./ui/devIssueView');
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
@@ -87,6 +88,16 @@ client.on('interactionCreate', async (interaction) => {
             } catch {
                 // Unknown interaction / already acknowledged — 무시
             }
+        }
+        return;
+    }
+
+    // 오늘의 이슈 카드 넘기기 버튼
+    if (interaction.isButton() && interaction.customId.startsWith(CARD_BUTTON_PREFIX)) {
+        try {
+            await devIssueCommand.handleCard(interaction);
+        } catch (err) {
+            console.error('[개발이슈] 카드 넘기기 처리 실패:', err.message);
         }
         return;
     }

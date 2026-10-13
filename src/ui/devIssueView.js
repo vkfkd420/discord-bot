@@ -1,4 +1,7 @@
 const {
+    ActionRowBuilder,
+    ButtonBuilder,
+    ButtonStyle,
     ContainerBuilder,
     TextDisplayBuilder,
     SeparatorBuilder,
@@ -8,13 +11,10 @@ const {
 const { COLORS } = require('../utils/discordUi');
 const { CATEGORIES } = require('../utils/fetchDevIssues');
 
-const DEV_ISSUE_UI_VERSION = '2.0.0';
+const DEV_ISSUE_UI_VERSION = '5.0.0';
 const TEXT_MAX = 3800;
-
-// Discord Components V2 caps the *total* displayable text in a single message at 4000 chars,
-// so each category gets its own message and items are packed in greedily (dropped, not just
-// truncated) if a single category's items somehow still overflow that budget.
-const MAX_TOTAL_TEXT = 3700;
+const CARD_BUTTON_PREFIX = 'devissue_card:';
+const HEADLINES_PER_CATEGORY = 2;
 
 const CATEGORY_ACCENT = {
     dev: COLORS.quote,
@@ -41,11 +41,6 @@ const SOURCE_ICON = {
 
 const HOT_THRESHOLD = 300;
 
-function sourceLabel(item) {
-    const icon = SOURCE_ICON[item.source] || '📰';
-    return `${icon} ${item.source}`;
-}
-
 function truncate(text, max = TEXT_MAX) {
     if (!text) return '—';
     const s = String(text).trim();
@@ -60,66 +55,98 @@ function separator(size = SeparatorSpacingSize.Small) {
     return new SeparatorBuilder().setDivider(true).setSpacing(size);
 }
 
-function buildMetaLine(item) {
-    const parts = [sourceLabel(item)];
-    if (item.timeAgo) parts.push(item.timeAgo);
-    return parts.join(' · ');
+function isHotItem(item) {
+    return item.type === 'hn' && (item.points || 0) >= HOT_THRESHOLD;
 }
 
-function buildItemLine(item, index) {
-    const isHot = item.type === 'hn' && (item.points || 0) >= HOT_THRESHOLD;
+function kstTimeLabel(timestamp) {
+    return new Date(timestamp).toLocaleTimeString('ko-KR', {
+        timeZone: 'Asia/Seoul',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+    });
+}
+
+// 아래 카드는 카테고리 1개 = 카드 1장. 저장된 issues만으로 항상 같은 순서가 나오므로 버튼에는 인덱스만 담는다.
+function buildCards(issues) {
+    return Object.keys(CATEGORIES)
+        .map((category) => ({ category, items: issues.filter((i) => i.category === category) }))
+        .filter(({ items }) => items.length > 0);
+}
+
+function buildHeadlineLine(item) {
+    const title = truncate(item.titleKo || item.title, 60);
+    const icon = SOURCE_ICON[item.source] || '📰';
+    const text = item.link ? `[${title}](${item.link})` : title;
+    return `- ${isHotItem(item) ? '🔥 ' : ''}${text} ${icon}`;
+}
+
+function buildSummaryText(cards) {
+    return cards
+        .map(({ category, items }) => {
+            const lines = items.slice(0, HEADLINES_PER_CATEGORY).map(buildHeadlineLine);
+            return `**${CATEGORIES[category].label}**\n${lines.join('\n')}`;
+        })
+        .join('\n\n');
+}
+
+function buildItemBlock(item, index) {
     const title = truncate(item.titleKo || item.title, 80);
-    const summary = truncate(item.summaryKo || item.summary || '', 70);
-    const meta = buildMetaLine(item);
-    const prefix = isHot ? '🔥 ' : '';
+    const summary = truncate(item.summaryKo || item.summary || '', 100);
+    const icon = SOURCE_ICON[item.source] || '📰';
+    const meta = [`${icon} ${item.source}`, item.timeAgo].filter(Boolean).join(' · ');
+    const prefix = isHotItem(item) ? '🔥 ' : '';
     const heading = item.link
         ? `**${index + 1}. ${prefix}[${title}](${item.link})**`
         : `**${index + 1}. ${prefix}${title}**`;
     return `${heading}\n> ${summary}\n-# ${meta}`;
 }
 
-function fitItems(items, remainingBudget) {
-    const included = [...items];
-    while (included.length > 0) {
-        const lines = included.map((item, i) => buildItemLine(item, i));
-        if (lines.join('\n\n').length <= remainingBudget) return lines;
-        included.pop();
-    }
-    return [];
+function buildCardText({ category, items }, position, total) {
+    return `### ${CATEGORIES[category].label} · ${position}/${total}\n\n${items.map(buildItemBlock).join('\n\n')}`;
 }
 
-function buildCategoryContainer(category, items) {
-    const def = CATEGORIES[category];
-    const container = new ContainerBuilder().setAccentColor(CATEGORY_ACCENT[category] || COLORS.neutral);
+function buildCardControls(total, index) {
+    return new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+            .setCustomId(`${CARD_BUTTON_PREFIX}${index - 1}`)
+            .setEmoji('◀')
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(index === 0),
+        new ButtonBuilder()
+            .setCustomId('devissue_page')
+            .setLabel(`${index + 1} / ${total}`)
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(true),
+        new ButtonBuilder()
+            .setCustomId(`${CARD_BUTTON_PREFIX}${index + 1}`)
+            .setEmoji('▶')
+            .setStyle(ButtonStyle.Primary)
+            .setDisabled(index >= total - 1)
+    );
+}
 
-    const headerText = `# ${def.label}\n오늘의 화제 ${items.length}건`;
-    const footerText = `-# 개발자·시사 이슈 · v${DEV_ISSUE_UI_VERSION}`;
+// 한 장짜리 요약(카테고리별 헤드라인) + 아래에 카테고리별 카드를 한 장씩 넘겨본다.
+function buildDigestPayload(issues, { cardIndex = 0, updatedAt = Date.now() } = {}) {
+    const cards = buildCards(issues);
+    const index = Math.min(Math.max(cardIndex, 0), cards.length - 1);
+    const card = cards[index];
 
-    const budget = MAX_TOTAL_TEXT - headerText.length - footerText.length;
-    const lines = fitItems(items, budget);
+    const container = new ContainerBuilder().setAccentColor(CATEGORY_ACCENT[card.category] || COLORS.neutral);
 
-    container.addTextDisplayComponents(textDisplay(headerText));
+    container.addTextDisplayComponents(textDisplay(`# 🗞️ 오늘의 이슈\n-# ${kstTimeLabel(updatedAt)} 업데이트`));
     container.addSeparatorComponents(separator(SeparatorSpacingSize.Large));
-    container.addTextDisplayComponents(textDisplay(lines.join('\n\n')));
-    container.addSeparatorComponents(separator());
-    container.addTextDisplayComponents(textDisplay(footerText));
+    container.addTextDisplayComponents(textDisplay(buildSummaryText(cards)));
+    container.addSeparatorComponents(separator(SeparatorSpacingSize.Large));
+    container.addTextDisplayComponents(textDisplay(buildCardText(card, index + 1, cards.length)));
+    container.addActionRowComponents(buildCardControls(cards.length, index));
 
-    return container;
+    return { flags: MessageFlags.IsComponentsV2, components: [container] };
 }
 
-function buildDevIssueContainers(issues) {
-    const categoryKeys = Object.keys(CATEGORIES);
-    return categoryKeys
-        .map((category) => ({ category, items: issues.filter((i) => i.category === category) }))
-        .filter(({ items }) => items.length > 0)
-        .map(({ category, items }) => buildCategoryContainer(category, items));
-}
-
-function buildDevIssuePayloads(issues) {
-    return buildDevIssueContainers(issues).map((container) => ({
-        flags: MessageFlags.IsComponentsV2,
-        components: [container],
-    }));
-}
-
-module.exports = { DEV_ISSUE_UI_VERSION, buildDevIssuePayloads, buildDevIssueContainers };
+module.exports = {
+    DEV_ISSUE_UI_VERSION,
+    CARD_BUTTON_PREFIX,
+    buildDigestPayload,
+};
