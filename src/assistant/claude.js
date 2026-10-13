@@ -48,10 +48,10 @@ async function callClaude(messages) {
     return response.json();
 }
 
-// 사용자 메시지 하나를 받아, 필요한 만큼 도구를 호출한 뒤 최종 자연어 답변을 반환한다.
-// 대화 기록은 멘션 단위로 초기화된다(이전 멘션 내용을 기억하지 않음) — 미니 버전이라 단순하게 유지.
-async function runAgent(userText, context) {
-    const messages = [{ role: 'user', content: userText }];
+// 사용자 메시지 하나를 받아, 필요한 만큼 도구를 호출한 뒤 최종 자연어 답변과 갱신된 대화 기록을 반환한다.
+// history(이전 대화 메시지 배열)를 넘기면 이어서 대화하고, 생략하면 새 대화로 시작한다.
+async function runAgent(userText, context, history = []) {
+    const messages = [...history, { role: 'user', content: userText }];
 
     for (let turn = 0; turn < MAX_TOOL_TURNS; turn++) {
         const response = await callClaude(messages);
@@ -63,7 +63,8 @@ async function runAgent(userText, context) {
                 .map((b) => b.text || '')
                 .join('\n')
                 .trim();
-            return text || '(답변을 만들지 못했어요.)';
+            messages.push({ role: 'assistant', content: response.content });
+            return { reply: text || '(답변을 만들지 못했어요.)', messages };
         }
 
         messages.push({ role: 'assistant', content: response.content });
@@ -82,7 +83,10 @@ async function runAgent(userText, context) {
         messages.push({ role: 'user', content: toolResults });
     }
 
-    return '요청이 너무 복잡해서 끝까지 처리하지 못했어요. 조금 더 구체적으로 나눠서 다시 말씀해주시겠어요?';
+    return {
+        reply: '요청이 너무 복잡해서 끝까지 처리하지 못했어요. 조금 더 구체적으로 나눠서 다시 말씀해주시겠어요?',
+        messages,
+    };
 }
 
 module.exports = { runAgent };

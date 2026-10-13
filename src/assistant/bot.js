@@ -3,6 +3,34 @@ const { runAgent } = require('./claude');
 
 const MAX_MESSAGE_LENGTH = 1900;
 
+// 채널+사용자 단위로 최근 대화를 짧게 기억해서 "응 해봐" 같은 후속 답장도 이어서 처리한다.
+// 너무 오래 비면(대화 주제가 바뀌었을 가능성) 새로 시작하고, 길어지면 앞에서부터 잘라 토큰을 아낀다.
+const CONVERSATION_TTL_MS = 15 * 60 * 1000;
+const MAX_HISTORY_MESSAGES = 20;
+const conversations = new Map();
+
+function conversationKey(channelId, userId) {
+    return `${channelId}:${userId}`;
+}
+
+function getHistory(key) {
+    const entry = conversations.get(key);
+    if (!entry) return [];
+    if (Date.now() - entry.updatedAt > CONVERSATION_TTL_MS) {
+        conversations.delete(key);
+        return [];
+    }
+    return entry.messages;
+}
+
+function saveHistory(key, messages) {
+    let trimmed = messages;
+    while (trimmed.length > MAX_HISTORY_MESSAGES) {
+        trimmed = trimmed.slice(2);
+    }
+    conversations.set(key, { messages: trimmed, updatedAt: Date.now() });
+}
+
 function splitMessage(text) {
     if (text.length <= MAX_MESSAGE_LENGTH) return [text];
     const chunks = [];
@@ -47,8 +75,11 @@ function startAssistantBot() {
         await message.react('✅').catch(() => {});
         await message.channel.sendTyping().catch(() => {});
 
+        const key = conversationKey(message.channel.id, message.author.id);
+
         try {
-            const reply = await runAgent(text, { userId: message.author.id });
+            const { reply, messages } = await runAgent(text, { userId: message.author.id }, getHistory(key));
+            saveHistory(key, messages);
             for (const chunk of splitMessage(reply)) {
                 await message.reply(chunk);
             }
