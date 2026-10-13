@@ -1,6 +1,24 @@
 {
-  "updated": "2026-09-27T23:00:00.944Z",
+  "updated": "2026-10-12T23:00:01.625Z",
   "stocks": [
+    {
+      "name": "브릴스",
+      "code": "468670",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "덕산넵코어스",
+      "code": "266690",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
+    {
+      "name": "글로벌테크놀로지",
+      "code": "486510",
+      "market": "KOSDAQ",
+      "suffix": ".KQ"
+    },
     {
       "name": "스카이랩스",
       "code": "386380",
@@ -1382,24 +1400,6 @@
       "suffix": ".KQ"
     },
     {
-      "name": "하나31호스팩",
-      "code": "469900",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
-      "name": "SK증권제11호스팩",
-      "code": "472230",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
-      "name": "유안타제15호스팩",
-      "code": "473050",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "유진스팩10호",
       "code": "468760",
       "market": "KOSDAQ",
@@ -1820,7 +1820,7 @@
       "suffix": ".KS"
     },
     {
-      "name": "캔버스엔",
+      "name": "빅텐츠",
       "code": "210120",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -7250,12 +7250,6 @@
       "suffix": ".KQ"
     },
     {
-      "name": "디에이테크놀로지",
-      "code": "196490",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "삼성에스디에스",
       "code": "018260",
       "market": "KOSPI",
@@ -7556,7 +7550,7 @@
       "suffix": ".KQ"
     },
     {
-      "name": "탑코미디어",
+      "name": "엔키AX",
       "code": "134580",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -10238,12 +10232,6 @@
       "suffix": ".KS"
     },
     {
-      "name": "수성웹툰",
-      "code": "084180",
-      "market": "KOSDAQ",
-      "suffix": ".KQ"
-    },
-    {
       "name": "하나금융지주",
       "code": "086790",
       "market": "KOSPI",
@@ -10628,7 +10616,7 @@
       "suffix": ".KS"
     },
     {
-      "name": "국일제지",
+      "name": "에스엠국일",
       "code": "078130",
       "market": "KOSDAQ",
       "suffix": ".KQ"
@@ -15922,12 +15910,6 @@
     {
       "name": "태광산업",
       "code": "003240",
-      "market": "KOSPI",
-      "suffix": ".KS"
-    },
-    {
-      "name": "부산주공",
-      "code": "005030",
       "market": "KOSPI",
       "suffix": ".KS"
     },
