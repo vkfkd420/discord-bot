@@ -1,5 +1,8 @@
 const { parsed: jarvisEnv = {} } = require('dotenv').config();
+const cron = require('node-cron');
 const { startAssistantBot } = require('../stock-bot/src/assistant/bot');
+const { registerScheduler } = require('../stock-bot/src/scheduler');
+const { updateStockCache } = require('../stock-bot/src/service/stockSearch');
 const { runCliAgent } = require('./claudeCli');
 const { getEnabledModules } = require('./modules');
 
@@ -47,6 +50,11 @@ async function main() {
     });
 
     if (!client) process.exit(1);
+
+    // 주식봇이 하던 자동 게시(브리핑 08:30·11:00·15:30, 이슈 3시간마다)와 매일 08:00 종목 목록 갱신을 자비스가 맡는다.
+    // 주식봇(npm start)도 같이 켜 두면 두 번씩 올라가니 주식봇은 끈다.
+    cron.schedule('0 8 * * *', () => updateStockCache(), { timezone: 'Asia/Seoul' });
+    registerScheduler(client);
 }
 
 main().catch((err) => {
