@@ -42,14 +42,25 @@ function splitMessage(text) {
     return chunks;
 }
 
-function startAssistantBot() {
-    const token = process.env.ASSISTANT_DISCORD_TOKEN;
+// 옵션 없이 부르면 기존 AI 비서(ASSISTANT_DISCORD_TOKEN + API 키 에이전트)로 동작한다.
+// 다른 봇(예: Claude 구독 비서)은 토큰·에이전트·허용 사용자를 넘겨서 같은 디스코드 처리 로직을 재사용한다.
+function startAssistantBot(options = {}) {
+    const {
+        token = process.env.ASSISTANT_DISCORD_TOKEN,
+        tokenName = 'ASSISTANT_DISCORD_TOKEN',
+        agent = runAgent,
+        requireAnthropicKey = true,
+        allowedUserIds = null,
+        label = 'AI 비서',
+        greeting = '네, 말씀하세요! 예: "삼성전자 주가 알려줘", "오늘 개발 이슈 뭐 있어?", "오늘 할 일 알려줘"',
+    } = options;
+
     if (!token) {
-        console.log('ℹ️ ASSISTANT_DISCORD_TOKEN이 없어 자연어 AI 비서는 비활성화합니다.');
+        console.log(`ℹ️ ${tokenName}이 없어 자연어 ${label}는 비활성화합니다.`);
         return null;
     }
-    if (!process.env.ANTHROPIC_API_KEY) {
-        console.error('❌ ANTHROPIC_API_KEY가 없어 자연어 AI 비서를 시작할 수 없습니다.');
+    if (requireAnthropicKey && !process.env.ANTHROPIC_API_KEY) {
+        console.error(`❌ ANTHROPIC_API_KEY가 없어 자연어 ${label}를 시작할 수 없습니다.`);
         return null;
     }
 
@@ -59,16 +70,17 @@ function startAssistantBot() {
     });
 
     client.once('ready', (readyClient) => {
-        console.log(`✅ AI 비서 로그인 완료: ${readyClient.user.tag}`);
+        console.log(`✅ ${label} 로그인 완료: ${readyClient.user.tag}`);
     });
 
     client.on('messageCreate', async (message) => {
         if (message.author.bot) return;
         if (!client.user || !message.mentions.has(client.user)) return;
+        if (allowedUserIds && !allowedUserIds.includes(message.author.id)) return;
 
         const text = message.content.replace(/<@!?\d+>/g, '').trim();
         if (!text) {
-            await message.reply('네, 말씀하세요! 예: "삼성전자 주가 알려줘", "오늘 개발 이슈 뭐 있어?", "오늘 할 일 알려줘"');
+            await message.reply(greeting);
             return;
         }
 
@@ -78,13 +90,17 @@ function startAssistantBot() {
         const key = conversationKey(message.channel.id, message.author.id);
 
         try {
-            const { reply, messages } = await runAgent(text, { userId: message.author.id }, getHistory(key));
+            const { reply, messages, afterReply } = await agent(text, { userId: message.author.id }, getHistory(key));
             saveHistory(key, messages);
             for (const chunk of splitMessage(reply)) {
                 await message.reply(chunk);
             }
+            // 에이전트가 답변 뒤에 붙일 것(자비스의 카드 화면 등)이 있으면 보낸다.
+            if (afterReply) {
+                await afterReply(message).catch((err) => console.error(`[${label}] 추가 전송 실패:`, err.message));
+            }
         } catch (err) {
-            console.error('[AI 비서] 처리 실패:', err.message);
+            console.error(`[${label}] 처리 실패:`, err.message);
             await message.react('⚠️').catch(() => {});
             await message.reply(`오류가 발생했어요: ${err.message}`);
         }

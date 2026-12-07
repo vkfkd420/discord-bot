@@ -17,6 +17,7 @@ const CARD_BUTTON_PREFIX = 'devissue_card:';
 const HEADLINES_PER_CATEGORY = 2;
 
 const CATEGORY_ACCENT = {
+    hot: COLORS.kr,
     dev: COLORS.quote,
     ai: COLORS.voice,
     finance: COLORS.up,

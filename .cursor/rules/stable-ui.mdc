@@ -1,6 +1,6 @@
 ---
 description: /브리핑·/뉴스 Discord UI 고정 — 사용자 요청 없이 레이아웃 변경 금지
-globs: src/service/briefing*.js,src/service/briefingFormat.js,src/service/briefingDelivery.js,src/ui/newsView.js,src/commands/news.js,src/commands/briefing.js
+globs: stock-bot/src/service/briefing*.js,stock-bot/src/service/briefingFormat.js,stock-bot/src/service/briefingDelivery.js,stock-bot/src/ui/newsView.js,stock-bot/src/commands/news.js,stock-bot/src/commands/briefing.js
 alwaysApply: false
 ---
 

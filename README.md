@@ -1,4 +1,4 @@
-# discord-stock-bot
+# discord-bot
 
 Discord 슬래시 커맨드로 **한국·미국 주식 시세**, **경제 뉴스**, **경제 일정**, **관심종목**을 제공하고, 매일 **AI 투자 브리핑**을 자동 전송하는 봇입니다.
 
@@ -52,8 +52,8 @@ Discord 슬래시 커맨드로 **한국·미국 주식 시세**, **경제 뉴스
 ## 설치 및 실행
 
 ```bash
-git clone https://github.com/vkfkd420/discord-stock-bot.git
-cd discord-stock-bot
+git clone https://github.com/vkfkd420/discord-bot.git
+cd discord-bot
 npm install
 
 # 환경 변수 설정
@@ -125,7 +125,7 @@ npm start     # 프로덕션
 /관심등록 종목:NVDA
 ```
 
-- 사용자별 저장 (`src/data/watchlist.json`)
+- 사용자별 저장 (`stock-bot/src/data/watchlist.json`)
 - 최대 **20개**, 중복 등록 방지
 - 한국주식(종목명·6자리 코드) · 미국주식(티커) 모두 지원
 
@@ -177,8 +177,15 @@ npm start     # 프로덕션
 ## 프로젝트 구조
 
 ```
-discord-stock-bot/
-├── src/
+discord-bot/
+├── jarvis/                       # 자비스 (Claude 구독 비서, npm run jarvis)
+│   ├── main.js                   # 진입점: 켜진 모듈의 서버 실행 + 디스코드 봇
+│   ├── claudeCli.js              # Claude Code CLI로 답변
+│   ├── mcpServer.js              # 모듈 도구를 MCP로 노출
+│   └── modules/                  # 기능 모듈 (JARVIS_MODULES로 켜기/끄기)
+├── devlog/                       # DevLog AI (원래 DevLog-AI 저장소, git subtree)
+├── stock-bot/                    # 주식봇 (npm start)
+│   └── src/
 │   ├── index.js                  # 봇 진입점, interaction 처리
 │   ├── commands/
 │   │   ├── stock.js              # /주가

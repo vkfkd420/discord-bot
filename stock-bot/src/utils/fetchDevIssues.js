@@ -6,6 +6,13 @@ const HN_SEARCH_API = 'https://hn.algolia.com/api/v1/search';
 const HN_WINDOW_DAYS = 5;
 
 const CATEGORIES = {
+    hot: {
+        label: '🔥 핫이슈',
+        limit: 5,
+        hnFrontPage: true,
+        hnKeywords: [],
+        rssFeeds: ['https://news.google.com/rss?hl=ko&gl=KR&ceid=KR:ko'],
+    },
     dev: {
         label: '💻 개발',
         hnKeywords: ['programming', 'opensource', 'engineering', 'frontend'],
@@ -80,18 +87,9 @@ function extractSource(link) {
     }
 }
 
-async function fetchHnByKeyword(keyword, category, limit = 8) {
+async function fetchHnHits(params, category, label) {
     try {
-        const since = Math.floor(Date.now() / 1000) - HN_WINDOW_DAYS * 24 * 60 * 60;
-        const res = await axios.get(HN_SEARCH_API, {
-            timeout: 8000,
-            params: {
-                query: keyword,
-                tags: 'story',
-                numericFilters: `created_at_i>${since}`,
-                hitsPerPage: limit,
-            },
-        });
+        const res = await axios.get(HN_SEARCH_API, { timeout: 8000, params });
         const hits = res.data?.hits || [];
         return hits.map((hit) => ({
             title: hit.title || '제목 없음',
@@ -106,15 +104,30 @@ async function fetchHnByKeyword(keyword, category, limit = 8) {
             timeAgo: timeAgo(hit.created_at),
         }));
     } catch (e) {
-        console.error(`Hacker News 검색 실패 (${keyword}):`, e.message);
+        console.error(`Hacker News 검색 실패 (${label}):`, e.message);
         return [];
     }
+}
+
+function fetchHnByKeyword(keyword, category, limit = 8) {
+    const since = Math.floor(Date.now() / 1000) - HN_WINDOW_DAYS * 24 * 60 * 60;
+    return fetchHnHits(
+        { query: keyword, tags: 'story', numericFilters: `created_at_i>${since}`, hitsPerPage: limit },
+        category,
+        keyword
+    );
+}
+
+function fetchHnFrontPage(category, limit = 15) {
+    return fetchHnHits({ tags: 'front_page', hitsPerPage: limit }, category, 'front_page');
 }
 
 const MIN_HN_POINTS = 50;
 
 async function fetchCategoryHn(category, def, perCategory) {
-    const results = await Promise.all(def.hnKeywords.map((kw) => fetchHnByKeyword(kw, category)));
+    const results = def.hnFrontPage
+        ? [await fetchHnFrontPage(category)]
+        : await Promise.all(def.hnKeywords.map((kw) => fetchHnByKeyword(kw, category)));
     const items = results.flat().filter((item) => item.points >= MIN_HN_POINTS);
 
     const seen = new Set();
@@ -134,24 +147,35 @@ function isNoise(title) {
     return NOISE_TITLE_PATTERNS.some((p) => p.test(title));
 }
 
+// Google 뉴스 제목은 "기사 제목 - 매체명" 형태라 매체명을 출처로 분리한다.
+function splitGoogleNewsTitle(title) {
+    const idx = title.lastIndexOf(' - ');
+    return idx > 0 ? { title: title.slice(0, idx), outlet: title.slice(idx + 3) } : { title, outlet: 'Google 뉴스' };
+}
+
 async function fetchRssFeed(url, category, perFeed = 4) {
     try {
         const feed = await parser.parseURL(url);
         return feed.items
             .filter((item) => !isNoise(item.title || ''))
             .slice(0, perFeed)
-            .map((item) => ({
-                title: item.title || '제목 없음',
-                link: item.link || '',
-                summary: (item.contentSnippet || item.content || '').slice(0, 400),
-                source: extractSource(item.link || url),
-                category,
-                type: 'rss',
-                points: null,
-                comments: null,
-                pubDateRaw: item.pubDate,
-                timeAgo: timeAgo(item.pubDate),
-            }));
+            .map((item) => {
+                const google = (item.link || '').startsWith('https://news.google.com/')
+                    ? splitGoogleNewsTitle(item.title || '')
+                    : null;
+                return {
+                    title: google ? google.title : item.title || '제목 없음',
+                    link: item.link || '',
+                    summary: google ? '' : (item.contentSnippet || item.content || '').slice(0, 400),
+                    source: google ? google.outlet : extractSource(item.link || url),
+                    category,
+                    type: 'rss',
+                    points: null,
+                    comments: null,
+                    pubDateRaw: item.pubDate,
+                    timeAgo: timeAgo(item.pubDate),
+                };
+            });
     } catch (e) {
         console.error(`RSS 파싱 실패: ${url}`, e.message);
         return [];
@@ -174,6 +198,15 @@ async function fetchCategoryRss(category, def, perCategory) {
     return deduped.slice(0, perCategory);
 }
 
+function interleave(a, b) {
+    const merged = [];
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+        if (a[i]) merged.push(a[i]);
+        if (b[i]) merged.push(b[i]);
+    }
+    return merged;
+}
+
 async function fetchDevIssues({ force = false, perCategory = 3 } = {}) {
     if (!force && issueCache && Date.now() - issueCacheAt < CACHE_TTL_MS) {
         return issueCache;
@@ -181,14 +214,26 @@ async function fetchDevIssues({ force = false, perCategory = 3 } = {}) {
 
     const byCategory = {};
     for (const [category, def] of Object.entries(CATEGORIES)) {
+        const limit = def.limit ?? perCategory;
         const [hn, rss] = await Promise.all([
-            fetchCategoryHn(category, def, perCategory),
-            fetchCategoryRss(category, def, perCategory),
+            fetchCategoryHn(category, def, limit),
+            fetchCategoryRss(category, def, limit),
         ]);
         // HN items are already filtered to only the more notable ones (see MIN_HN_POINTS),
-        // so they take priority; RSS fills any remaining slots up to perCategory total.
-        byCategory[category] = { label: def.label, items: [...hn, ...rss].slice(0, perCategory) };
+        // so they take priority; RSS fills any remaining slots up to the limit in total.
+        // 핫이슈는 아래에서 다른 카테고리와 겹치는 글을 뺀 뒤 자르므로 후보를 다 남긴다.
+        byCategory[category] = {
+            label: def.label,
+            items: def.hnFrontPage ? interleave(rss, hn) : [...hn, ...rss].slice(0, limit),
+        };
     }
+
+    const taken = new Set(
+        Object.entries(byCategory)
+            .filter(([category]) => category !== 'hot')
+            .flatMap(([, { items }]) => items.map((item) => item.link))
+    );
+    byCategory.hot.items = byCategory.hot.items.filter((item) => !taken.has(item.link)).slice(0, CATEGORIES.hot.limit);
 
     const all = Object.values(byCategory).flatMap((c) => c.items);
 

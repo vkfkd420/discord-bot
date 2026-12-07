@@ -336,13 +336,13 @@ function buildIndicesEmbed(indices) {
 
 function buildStockEmbed(quote) {
     const color = quote.isUp ? COLORS.up : COLORS.down;
-    const arrow = quote.isUp ? '▲' : '▼';
 
+    // quote.change에 이미 ▲/▼가 붙어 있다 (stockSearch.getQuote)
     return new EmbedBuilder()
         .setColor(color)
         .setAuthor({ name: quote.market })
         .setTitle(quote.name)
-        .setDescription(`## ${quote.price}\n${arrow} ${quote.change} (${quote.changePct})`)
+        .setDescription(`## ${quote.price}\n${quote.change} (${quote.changePct})`)
         .addFields(
             { name: '전일 종가', value: quote.prevClose, inline: true },
             { name: '종목코드', value: quote.ticker, inline: true },

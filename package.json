@@ -1,10 +1,14 @@
 {
-  "name": "discord-stock-bot",
+  "name": "discord-bot",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "jarvis/main.js",
   "scripts": {
-    "start": "node src/index.js",
-    "dev": "node --watch src/index.js"
+    "start": "node stock-bot/src/index.js",
+    "dev": "node --watch stock-bot/src/index.js",
+    "assistant": "node jarvis/main.js",
+    "jarvis": "node jarvis/main.js",
+    "devlog:install": "npm --prefix devlog install",
+    "devlog:build": "npm --prefix devlog run build"
   },
   "keywords": [],
   "author": "",

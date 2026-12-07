@@ -1,5 +1,6 @@
 const { resolveWatchlistStock } = require('../service/watchlistResolver');
 const { getWatchlistQuote } = require('../service/watchlistQuote');
+const { getQuote } = require('../service/stockSearch');
 const { addToWatchlist, removeFromWatchlist, getUserWatchlist } = require('../service/watchlistStore');
 const { generateDailyPoints } = require('../service/watchlistPoint');
 const { fetchNews } = require('../utils/fetchNews');
@@ -94,30 +95,42 @@ function watchlistLabel(item) {
     return item.kind === 'kr' ? `${item.name} (${item.code})` : `${item.name} (${item.ticker})`;
 }
 
+// context.onView가 있으면(자비스) 카드 화면을 그릴 원본 데이터를 같이 넘긴다. 없으면(기존 비서) 텍스트만 돌려준다.
+function emitView(context, type, data) {
+    if (typeof context?.onView === 'function') context.onView(type, data);
+}
+
 async function executeStockTool(name, input, context) {
     switch (name) {
         case 'get_stock_quote': {
             const { item, text } = await resolveOrExplain(input.query);
             if (text) return text;
-            const quote = await getWatchlistQuote(item);
+            // 국내 종목은 카드에 쓸 전일 종가·거래량까지 있는 원본 시세를 쓴다 (이름·가격·등락 값은 같다).
+            const quote = item.kind === 'kr'
+                ? await getQuote({ code: item.code, name: item.name, suffix: item.suffix, market: item.market })
+                : await getWatchlistQuote(item);
             if (!quote) return `${watchlistLabel(item)} 시세를 불러오지 못했습니다.`;
+            emitView(context, 'quote', { item, quote });
             return `${quote.name}: ${quote.price} ${quote.change} (${quote.changePct})`;
         }
 
         case 'get_news': {
             const news = await fetchNews({ limit: input.limit || 10, region: input.region || 'all' });
             if (!news.length) return '가져올 뉴스가 없습니다.';
+            emitView(context, 'news', { news, region: input.region || 'all' });
             return news.map((n, i) => `${i + 1}. [${n.source}] ${n.title} — ${n.timeAgo || n.pubDate || ''}`).join('\n');
         }
 
         case 'get_briefing': {
             const briefing = await generateInvestmentBriefing('assistant');
+            emitView(context, 'briefing', briefing);
             return briefing.markdown;
         }
 
         case 'get_calendar': {
             const events = await fetchCalendarEvents();
             if (!events.length) return '향후 7일간 예정된 주요 일정이 없습니다.';
+            emitView(context, 'calendar', { events });
             return events
                 .slice(0, 20)
                 .map((e) => `${e.dateLabel} ${e.timeKst} ${e.stars} ${e.title}`)
@@ -131,6 +144,21 @@ async function executeStockTool(name, input, context) {
                 Promise.all(list.map((item) => getWatchlistQuote(item))),
                 generateDailyPoints(list),
             ]);
+            emitView(context, 'watchlist', {
+                totalCount: list.length,
+                rows: list.map((item, i) => {
+                    const quote = quotes[i];
+                    if (!quote) return { name: item.name, error: '시세를 불러오지 못했습니다.' };
+                    return {
+                        name: quote.name || item.name,
+                        price: quote.price,
+                        change: quote.change,
+                        changePct: quote.changePct,
+                        isUp: quote.isUp,
+                        point: points[item.name] || points[quote.name] || '특이 이슈 없음',
+                    };
+                }),
+            });
             return list
                 .map((item, i) => {
                     const quote = quotes[i];
@@ -162,6 +190,7 @@ async function executeStockTool(name, input, context) {
             const { item, text } = await resolveOrExplain(input.query);
             if (text) return text;
             const { quote, analysis } = await analyzeWhy(item);
+            emitView(context, 'why', { quote, analysis });
             return [
                 `${quote.name} ${quote.price} ${quote.change} (${quote.changePct})`,
                 `헤드라인: ${analysis.headline}`,
@@ -176,6 +205,7 @@ async function executeStockTool(name, input, context) {
         case 'get_dev_issues': {
             const issues = await generateDevIssueDigest();
             if (!issues.length) return '가져올 이슈가 없습니다.';
+            emitView(context, 'devIssues', { issues, updatedAt: Date.now() });
             const byCategory = new Map();
             for (const issue of issues) {
                 const list = byCategory.get(issue.category) || [];
