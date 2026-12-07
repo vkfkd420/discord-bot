@@ -3,6 +3,8 @@ const cron = require('node-cron');
 const { startAssistantBot } = require('../stock-bot/src/assistant/bot');
 const { registerScheduler } = require('../stock-bot/src/scheduler');
 const { updateStockCache } = require('../stock-bot/src/service/stockSearch');
+const devIssueCommand = require('../stock-bot/src/commands/devissue');
+const { CARD_BUTTON_PREFIX } = require('../stock-bot/src/ui/devIssueView');
 const { runCliAgent } = require('./claudeCli');
 const { getEnabledModules } = require('./modules');
 
@@ -55,6 +57,16 @@ async function main() {
     // 주식봇(npm start)도 같이 켜 두면 두 번씩 올라가니 주식봇은 끈다.
     cron.schedule('0 8 * * *', () => updateStockCache(), { timezone: 'Asia/Seoul' });
     registerScheduler(client);
+
+    // 이슈 카드 ◀ ▶ 넘김 버튼 (자동 게시·자비스 답변 카드 공통, 주식봇 index.js와 같은 처리)
+    client.on('interactionCreate', async (interaction) => {
+        if (!interaction.isButton() || !interaction.customId.startsWith(CARD_BUTTON_PREFIX)) return;
+        try {
+            await devIssueCommand.handleCard(interaction);
+        } catch (err) {
+            console.error('[개발이슈] 카드 넘기기 처리 실패:', err.message);
+        }
+    });
 }
 
 main().catch((err) => {

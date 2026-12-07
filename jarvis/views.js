@@ -19,13 +19,12 @@ const {
 } = require('../stock-bot/src/ui/calendarView');
 const { buildWatchlistPayload } = require('../stock-bot/src/ui/watchlistView');
 const { buildWhyPayload } = require('../stock-bot/src/ui/whyView');
-const { CARD_BUTTON_PREFIX, buildDigestPayload } = require('../stock-bot/src/ui/devIssueView');
+const { buildDigestPayload } = require('../stock-bot/src/ui/devIssueView');
+const { saveDigest } = require('../stock-bot/src/service/devIssueStore');
 const { sendBriefingToChannel } = require('../stock-bot/src/service/briefingDelivery');
 
 // 한 답변에 카드가 너무 많이 붙지 않게 한다.
 const MAX_VIEWS = 5;
-// 이슈 카드 넘김 버튼을 받는 시간 (주식봇은 전역 핸들러라 제한이 없지만, 자비스는 메시지마다 받는다)
-const DEV_ISSUE_COLLECTOR_MS = 15 * 60 * 1000;
 
 // 해외 종목은 전일 종가·거래량이 없어 필요한 항목만 그린다 (국내는 /주가와 같은 카드).
 function buildQuoteEmbed({ item, quote }) {
@@ -94,18 +93,10 @@ async function sendCalendar(message, { events }) {
     });
 }
 
-// /개발이슈와 같은 카테고리 카드 넘김
+// /개발이슈와 같은 카테고리 카드. 넘김 버튼은 main.js의 공통 버튼 처리가 저장해 둔 요약으로 받는다.
 async function sendDevIssues(message, { issues, updatedAt }) {
     const sent = await message.reply(buildDigestPayload(issues, { updatedAt }));
-    const collector = sent.createMessageComponentCollector({
-        componentType: ComponentType.Button,
-        time: DEV_ISSUE_COLLECTOR_MS,
-        filter: (btn) => btn.customId.startsWith(CARD_BUTTON_PREFIX),
-    });
-    collector.on('collect', async (btn) => {
-        const cardIndex = Number(btn.customId.slice(CARD_BUTTON_PREFIX.length));
-        await btn.update(buildDigestPayload(issues, { cardIndex: Number.isNaN(cardIndex) ? 0 : cardIndex, updatedAt }));
-    });
+    saveDigest(sent.id, issues, updatedAt);
 }
 
 async function sendView(message, { type, data }) {
