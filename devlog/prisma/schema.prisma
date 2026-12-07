@@ -1,0 +1,299 @@
+// DevLog AI - Database schema
+// 이 파일은 설계 문서(4단계 DB 설계, 6단계 Timeline Engine 설계)에서 확정한 ERD를 그대로 반영합니다.
+// 새 테이블/컬럼을 추가할 때는 반드시 설계 문서를 먼저 갱신한 뒤 이 파일을 수정합니다.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Workspace {
+  id        String    @id @default(cuid())
+  name      String
+  createdAt DateTime  @default(now())
+  projects  Project[]
+}
+
+// 자동 업무일지 초안 생성 스케줄 설정 — Workspace와 같은 "항상 정확히 1개" 패턴.
+// 사용자가 지정한 요일 + 시각에 활성 프로젝트들의 오늘자 업무일지를 초안으로만 생성한다(확정 X).
+model AutoDraftSetting {
+  id          String   @id @default(cuid())
+  enabled     Boolean  @default(false)
+  // "HH:mm" 24시간제
+  time        String   @default("18:00")
+  // JS Date.getDay() 기준 콤마 구분 (0=일 ~ 6=토), 예: "1,2,3,4,5" = 평일만
+  daysOfWeek  String   @default("0,1,2,3,4,5,6")
+  // 같은 날 중복 실행을 막기 위한 마지막 실행일("YYYY-MM-DD")
+  lastRunDate String?
+  updatedAt   DateTime @updatedAt
+}
+
+model Project {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  name        String
+  rootPath    String    @unique
+  createdAt   DateTime  @default(now())
+  archivedAt  DateTime?
+
+  events          Event[]
+  sessions        Session[]
+  documents       Document[]
+  connectors      Connector[]
+  knowledgeEntries KnowledgeEntry[]
+  todos           Todo[]
+
+  @@index([workspaceId])
+}
+
+model Plugin {
+  key          String   @id
+  name         String
+  // collector | exporter | generator
+  type         String
+  version      String
+  // SQLite 커넥터는 Json 타입을 지원하지 않아 JSON 문자열로 직렬화해 저장
+  configSchema String
+  permissions  String
+  description  String?
+
+  connectors Connector[]
+
+  @@index([type])
+}
+
+model Connector {
+  id                String    @id @default(cuid())
+  pluginKey         String
+  plugin            Plugin    @relation(fields: [pluginKey], references: [key])
+  projectId         String?
+  project           Project?  @relation(fields: [projectId], references: [id])
+  // JSON 문자열로 직렬화해 저장 (SQLite는 Json 타입 미지원)
+  config            String
+  // enabled | disabled | error
+  status            String    @default("enabled")
+  lastHealthCheckAt DateTime?
+  lastError         String?
+  createdAt         DateTime  @default(now())
+
+  events Event[]
+
+  @@index([pluginKey, projectId])
+  @@index([status])
+}
+
+model Event {
+  id          String    @id @default(cuid())
+  projectId   String?
+  project     Project?  @relation(fields: [projectId], references: [id])
+  connectorId String
+  connector   Connector @relation(fields: [connectorId], references: [id])
+
+  source String
+  type   String
+
+  occurredAt DateTime
+  recordedAt DateTime @default(now())
+
+  dedupKey String @unique
+
+  sessionId String?
+  session   Session? @relation(fields: [sessionId], references: [id])
+
+  // 표준화된 연결 신호: filePath, branch, traceId, resource, externalSessionRef 등 (JSON 문자열)
+  correlationHints String?
+  // 소스별 원본/상세 데이터 (JSON 문자열, SQLite는 Json 타입 미지원)
+  payload          String
+
+  // 로그/DB처럼 반복 발생을 억제(collapse)한 이벤트의 누적 발생 횟수
+  occurrenceCount Int @default(1)
+
+  linksAsA          EventLink[]              @relation("EventLinkA")
+  linksAsB          EventLink[]              @relation("EventLinkB")
+  evidenceFor       DocumentEvidence[]
+  knowledgeEvidence KnowledgeEventEvidence[]
+  todos             Todo[]
+
+  @@index([projectId, occurredAt])
+  @@index([sessionId])
+  @@index([connectorId])
+}
+
+model Session {
+  id      String   @id @default(cuid())
+  projectId String
+  project Project  @relation(fields: [projectId], references: [id])
+
+  startAt DateTime
+  endAt   DateTime
+
+  title   String?
+  summary String?
+
+  algorithmVersion Int
+  createdAt        DateTime @default(now())
+
+  events Event[]
+  todos  Todo[]
+
+  @@index([projectId, startAt])
+  @@index([algorithmVersion])
+}
+
+model EventLink {
+  id String @id @default(cuid())
+
+  eventIdA String
+  eventA   Event @relation("EventLinkA", fields: [eventIdA], references: [id])
+  eventIdB String
+  eventB   Event @relation("EventLinkB", fields: [eventIdB], references: [id])
+
+  // same_trace | same_file | same_session_ref
+  linkType String
+  // strong | weak
+  confidence String
+
+  algorithmVersion Int
+  createdAt        DateTime @default(now())
+
+  @@index([eventIdA])
+  @@index([eventIdB])
+  @@index([linkType, confidence])
+}
+
+model Document {
+  id        String  @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id])
+
+  // worklog | troubleshooting | meeting | weekly | monthly
+  type        String
+  periodStart DateTime
+  periodEnd   DateTime
+
+  // draft | final
+  status String @default("draft")
+
+  // 최신/확정 DocumentVersion.id를 가리키는 캐시 포인터 (Prisma 관계가 아닌 단순 참조값)
+  currentVersionId String?
+
+  createdAt   DateTime  @default(now())
+  finalizedAt DateTime?
+
+  versions          DocumentVersion[]
+  evidence          DocumentEvidence[]
+  knowledgeEvidence KnowledgeDocumentEvidence[]
+  todos             Todo[]
+
+  @@index([projectId, type, periodStart])
+  @@index([status])
+}
+
+model DocumentVersion {
+  id            String   @id @default(cuid())
+  documentId    String
+  document      Document @relation(fields: [documentId], references: [id])
+  versionNumber Int
+
+  content String
+
+  // ai_generated | user_edited
+  generatedBy String
+  sourceModel String?
+  changeNote  String?
+
+  createdAt DateTime @default(now())
+
+  @@unique([documentId, versionNumber])
+}
+
+model DocumentEvidence {
+  id         String   @id @default(cuid())
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id])
+  eventId    String
+  event      Event    @relation(fields: [eventId], references: [id])
+
+  // primary | context
+  role String?
+
+  @@unique([documentId, eventId])
+  @@index([eventId])
+}
+
+model KnowledgeEntry {
+  id        String  @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id])
+
+  title    String
+  // 원인
+  cause    String?
+  // 해결방법
+  solution String?
+
+  sourceModel String?
+  createdAt   DateTime @default(now())
+
+  eventEvidence    KnowledgeEventEvidence[]
+  documentEvidence KnowledgeDocumentEvidence[]
+
+  @@index([projectId, createdAt])
+}
+
+model KnowledgeEventEvidence {
+  id          String         @id @default(cuid())
+  knowledgeId String
+  knowledge   KnowledgeEntry @relation(fields: [knowledgeId], references: [id])
+  eventId     String
+  event       Event          @relation(fields: [eventId], references: [id])
+
+  @@unique([knowledgeId, eventId])
+  @@index([eventId])
+}
+
+model KnowledgeDocumentEvidence {
+  id          String         @id @default(cuid())
+  knowledgeId String
+  knowledge   KnowledgeEntry @relation(fields: [knowledgeId], references: [id])
+  documentId  String
+  document    Document       @relation(fields: [documentId], references: [id])
+
+  @@unique([knowledgeId, documentId])
+  @@index([documentId])
+}
+
+// "오늘 해야 할 일" — 사용자가 직접 등록하거나(manual), AI 추천 카드에서 "추가" 버튼을 눌러
+// 등록한(ai_suggested) TODO. 완료 상태를 토글하는 살아있는 엔티티라 append-only인
+// Document/Event와 구조가 달라서 별도 테이블로 둔다. Session/Event/Document 연결은
+// 전부 optional — "개발 기록과 업무를 연결"하되 강제하지는 않는다.
+model Todo {
+  id          String    @id @default(cuid())
+  // 프로젝트에 속하지 않는(개발 업무가 아닌) 일반 할 일도 등록할 수 있도록 projectId는 선택값이다.
+  projectId   String?
+  project     Project?  @relation(fields: [projectId], references: [id])
+  title       String
+  // high | normal | low
+  priority    String    @default("normal")
+  dueDate     DateTime?
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+  // manual | ai_suggested — AI는 추천만 하고, 이 값이 ai_suggested인 행도
+  // 결국 사용자가 "오늘 할 일 추가"를 눌러야만 생긴다 (AI가 직접 만들지 않음).
+  source      String    @default("manual")
+  createdAt   DateTime  @default(now())
+
+  sessionId  String?
+  session    Session?  @relation(fields: [sessionId], references: [id])
+  eventId    String?
+  event      Event?    @relation(fields: [eventId], references: [id])
+  documentId String?
+  document   Document? @relation(fields: [documentId], references: [id])
+
+  @@index([projectId, completed])
+}
