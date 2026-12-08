@@ -95,6 +95,18 @@ export class DocumentService {
     });
   }
 
+  /** 확정을 되돌려 다시 draft로 만든다. 버전 기록은 그대로 둔다. 이미 draft면 그대로 반환한다. */
+  async unfinalize(documentId: string): Promise<Document> {
+    const document = await this.findOrThrow(documentId);
+    if (document.status !== 'final') {
+      return document;
+    }
+    return this.prisma.document.update({
+      where: { id: documentId },
+      data: { status: 'draft', finalizedAt: null },
+    });
+  }
+
   async listVersions(documentId: string): Promise<DocumentVersion[]> {
     await this.findOrThrow(documentId);
     return this.prisma.documentVersion.findMany({

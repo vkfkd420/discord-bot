@@ -40,6 +40,11 @@ export class DocumentController {
     return this.documentService.finalize(id);
   }
 
+  @Post(':id/unfinalize')
+  unfinalize(@Param('id') id: string) {
+    return this.documentService.unfinalize(id);
+  }
+
   @Delete(':id')
   async remove(@Param('id') id: string) {
     await this.documentService.remove(id);

@@ -11,11 +11,14 @@ const {
     fetchProjects,
     fetchTodoRecommendations,
     fetchTodos,
+    finalizeDocument,
     generateReport,
+    generateWorklog,
     quickRegisterProject,
     runAllSync,
     updateAutoDraftSetting,
     updateProject,
+    unfinalizeDocument,
     updateTodo,
 } = require('./devlogApi');
 const { formatDueDate, parseWorklog, PRIORITY_LABEL, sortActiveTodos, truncate } = require('./devlogFormat');
@@ -134,6 +137,46 @@ const DEVLOG_TOOL_DEFINITIONS = [
         },
     },
     {
+        name: 'list_worklog_drafts',
+        description: '(DevLog AI) 아직 확정하지 않은 업무일지 초안(draft) 목록을 날짜·프로젝트·요약과 함께 봅니다.',
+        input_schema: { type: 'object', properties: {} },
+    },
+    {
+        name: 'generate_worklog',
+        description: '(DevLog AI) 하루치 활동(커밋 등)으로 업무일지 초안을 AI로 만듭니다. 프로젝트를 생략하면 그날 커밋이 있는 활성 프로젝트 전부에 만듭니다. 이미 초안이 있으면 새로 고쳐 쓰고, 확정된 날짜는 건너뜁니다. 최신 커밋을 반영하려면 먼저 sync_connectors를 쓰세요.',
+        input_schema: {
+            type: 'object',
+            properties: {
+                date: { type: 'string', description: '업무일지 날짜 YYYY-MM-DD (생략하면 오늘, 한국 시간)' },
+                project: { type: 'string', description: '특정 프로젝트 이름 (선택)' },
+            },
+        },
+    },
+    {
+        name: 'finalize_worklog',
+        description: '(DevLog AI) 업무일지 초안을 확정합니다. 확정하면 편집과 재생성이 막힙니다(unfinalize_worklog로 되돌릴 수 있음). 사용자가 확정을 분명히 요청했을 때만 쓰고, 날짜가 애매하면 먼저 list_worklog_drafts로 확인하세요.',
+        input_schema: {
+            type: 'object',
+            properties: {
+                date: { type: 'string', description: '확정할 업무일지 날짜 YYYY-MM-DD, 예: 2026-10-23' },
+                project: { type: 'string', description: '같은 날짜에 초안이 여러 개일 때 프로젝트 이름 (선택)' },
+            },
+            required: ['date'],
+        },
+    },
+    {
+        name: 'unfinalize_worklog',
+        description: '(DevLog AI) 확정된 업무일지를 다시 초안으로 되돌립니다. 되돌리면 편집과 초안 재생성이 다시 가능해집니다. 기존 내용과 버전 기록은 그대로 남습니다.',
+        input_schema: {
+            type: 'object',
+            properties: {
+                date: { type: 'string', description: '되돌릴 업무일지 날짜 YYYY-MM-DD' },
+                project: { type: 'string', description: '같은 날짜에 확정된 업무일지가 여러 개일 때 프로젝트 이름 (선택)' },
+            },
+            required: ['date'],
+        },
+    },
+    {
         name: 'get_autodraft_settings',
         description: '(DevLog AI) 자동 업무일지 초안 생성 스케줄 설정을 봅니다.',
         input_schema: { type: 'object', properties: {} },
@@ -172,6 +215,27 @@ function parentDir(p) {
 
 function groupKey(doc) {
     return `${doc.periodStart}__${doc.periodEnd}`;
+}
+
+// 한국 시간 기준 날짜 문자열 (YYYY-MM-DD)
+function kstDateKey(value) {
+    return new Date(value).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+}
+
+// 날짜(YYYY-MM-DD)와 프로젝트 이름으로 업무일지 하나를 찾는다. status: 'draft'(확정 전) 또는 'final'(확정됨)
+async function findWorklogDraft(date, projectQuery, status = 'draft') {
+    const label = status === 'final' ? '확정된 업무일지' : '업무일지 초안';
+    const [docs, projects] = await Promise.all([fetchAllWorklogDocuments(), fetchProjects(true)]);
+    const nameOf = (doc) => projects.find((p) => p.id === doc.projectId)?.name ?? '알 수 없는 프로젝트';
+    let drafts = docs.filter((d) => d.status === status && String(d.periodStart).slice(0, 10) === date);
+    if (projectQuery) {
+        drafts = drafts.filter((d) => nameOf(d).toLowerCase().includes(projectQuery.toLowerCase()));
+    }
+    if (drafts.length === 0) return { error: `${date}${projectQuery ? ` ${projectQuery}` : ''} 기준으로 찾은 ${label}: 없음. 날짜나 상태를 확인해 주세요.` };
+    if (drafts.length > 1) {
+        return { error: `${date} 기준으로 찾은 ${label}: 여러 개 (${drafts.map(nameOf).join(", ")}). 프로젝트 이름도 알려주세요.` };
+    }
+    return { doc: drafts[0], projectName: nameOf(drafts[0]) };
 }
 
 function describeAutodraft(setting) {
@@ -325,7 +389,7 @@ async function executeDevlogTool(name, input) {
         case 'sync_connectors': {
             const result = await runAllSync();
             const [connectors, projects] = await Promise.all([fetchConnectors(), fetchProjects(true)]);
-            const lines = connectors.map((c) => {
+            const lines = connectors.filter((c) => c.status !== 'disabled').map((c) => {
                 const projectName = projects.find((p) => p.id === c.projectId)?.name ?? '알 수 없는 프로젝트';
                 return `${projectName}: ${c.status}${c.lastError ? ` (${c.lastError})` : ''}`;
             });
@@ -368,6 +432,67 @@ async function executeDevlogTool(name, input) {
             return `"${project.name}"을(를) ${nextArchived ? '비활성화' : '다시 활성화'}했습니다.`;
         }
 
+        case 'list_worklog_drafts': {
+            const [docs, projects] = await Promise.all([fetchAllWorklogDocuments(), fetchProjects(true)]);
+            const drafts = docs
+                .filter((d) => d.status === 'draft')
+                .sort((a, b) => String(a.periodStart).localeCompare(String(b.periodStart)));
+            if (drafts.length === 0) return '확정 전 업무일지 초안이 없습니다.';
+            const lines = [];
+            for (const doc of drafts) {
+                const project = projects.find((p) => p.id === doc.projectId);
+                const detail = await fetchDocument(doc.id);
+                const worklog = parseWorklog(detail.content);
+                const tag = project?.archivedAt ? ' (비활성 프로젝트)' : '';
+                lines.push(`- ${String(doc.periodStart).slice(0, 10)} [${project?.name ?? '알 수 없는 프로젝트'}${tag}] ${truncate(worklog?.summary ?? detail.content ?? '내용 없음', 120)}`);
+            }
+            return `확정 전 업무일지 초안 ${drafts.length}개\n${lines.join('\n')}`;
+        }
+
+        case 'generate_worklog': {
+            const date = String(input.date || '').trim() || kstDateKey(Date.now());
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return `날짜 형식이 올바르지 않습니다: ${date} (YYYY-MM-DD)`;
+            const projects = await fetchProjects();
+            let targets;
+            if (input.project) {
+                const { project, error } = resolveProject(projects, input.project);
+                if (error) return error;
+                targets = [project];
+            } else {
+                // 자동 초안 생성(DevLog 스케줄러)과 같은 기준: 그날 커밋이 있는 프로젝트만
+                targets = [];
+                for (const p of projects) {
+                    const events = await fetchEvents(p.id);
+                    if (events.some((e) => e.source === 'git' && e.type === 'commit' && kstDateKey(e.occurredAt) === date)) targets.push(p);
+                }
+                if (targets.length === 0) return `${date}에 커밋이 있는 프로젝트가 없어서 만들 초안이 없습니다.`;
+            }
+            const lines = [];
+            for (const p of targets) {
+                try {
+                    await generateWorklog(p.id, date);
+                    lines.push(`✅ ${p.name}`);
+                } catch (err) {
+                    lines.push(`❌ ${p.name}: ${err.message}`);
+                }
+            }
+            return `${date} 업무일지 초안 생성 결과\n${lines.join('\n')}`;
+        }
+
+        case 'finalize_worklog': {
+            const { doc, projectName, error } = await findWorklogDraft(String(input.date || '').trim(), input.project);
+            if (error) return error;
+            await finalizeDocument(doc.id);
+            return `${String(doc.periodStart).slice(0, 10)} [${projectName}] 업무일지를 확정했습니다.`;
+        }
+
+        case 'unfinalize_worklog': {
+            const { doc, projectName, error } = await findWorklogDraft(String(input.date || '').trim(), input.project, 'final');
+            if (error) return error;
+            await unfinalizeDocument(doc.id);
+            return `${String(doc.periodStart).slice(0, 10)} [${projectName}] 업무일지 확정을 취소했습니다. 다시 초안 상태라 편집·재생성할 수 있어요.`;
+        }
+
         case 'get_autodraft_settings': {
             const setting = await fetchAutoDraftSetting();
             return describeAutodraft(setting);
@@ -389,4 +514,4 @@ async function executeDevlogTool(name, input) {
 
 const DEVLOG_TOOL_NAMES = new Set(DEVLOG_TOOL_DEFINITIONS.map((t) => t.name));
 
-module.exports = { DEVLOG_TOOL_DEFINITIONS, DEVLOG_TOOL_NAMES, executeDevlogTool };
+module.exports = { DEVLOG_TOOL_DEFINITIONS, DEVLOG_TOOL_NAMES, executeDevlogTool, findWorklogDraft };

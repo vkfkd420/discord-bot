@@ -86,6 +86,21 @@ function generateReport(projectId, periodStart, periodEnd) {
     });
 }
 
+// 해당 날짜의 활동으로 업무일지 초안을 AI로 만든다 (이미 초안이 있으면 새 버전을 추가, 확정된 날짜는 실패).
+function generateWorklog(projectId, date) {
+    return request('/documents/worklog', { method: 'POST', body: JSON.stringify({ projectId, date }) });
+}
+
+// 초안(draft)을 확정(final)한다. 확정하면 더 이상 편집할 수 없다.
+function finalizeDocument(id) {
+    return request(`/documents/${id}/finalize`, { method: 'POST' });
+}
+
+// 확정을 되돌려 다시 초안으로 만든다 (DevLog POST /documents/:id/unfinalize).
+function unfinalizeDocument(id) {
+    return request(`/documents/${id}/unfinalize`, { method: 'POST' });
+}
+
 function fetchAllReports() {
     return request('/documents?type=report');
 }
@@ -108,5 +123,8 @@ module.exports = {
     fetchEvents,
     fetchDocument,
     generateReport,
+    finalizeDocument,
+    generateWorklog,
+    unfinalizeDocument,
     fetchAllReports,
 };
