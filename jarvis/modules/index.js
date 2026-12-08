@@ -5,13 +5,14 @@ const MODULES = {
     stock: () => require('./stock'),
     devlog: () => require('./devlog'),
     schedule: () => require('./schedule'),
+    handoff: () => require('./handoff'),
 };
 
-function getEnabledModules() {
+// only: 보조봇처럼 쓸 모듈 이름을 직접 정할 때 (없으면 .env의 JARVIS_MODULES)
+function getEnabledModules(only = null) {
     const raw = (process.env.JARVIS_MODULES || '').trim();
-    const names = raw
-        ? raw.split(',').map((s) => s.trim()).filter(Boolean)
-        : Object.keys(MODULES);
+    const names = only
+        || (raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : Object.keys(MODULES));
 
     const modules = [];
     for (const name of names) {

@@ -60,6 +60,8 @@ function buildJarvisMcpConfig(context, viewFile) {
                     JARVIS_DISCORD_CHANNEL_ID: context.channelId || '',
                     JARVIS_SCHEDULED_RUN: context.scheduled ? '1' : '',
                     JARVIS_VIEW_FILE: viewFile,
+                    // 보조봇처럼 쓸 모듈을 따로 정한 경우에만 넘긴다 (없으면 .env의 JARVIS_MODULES).
+                    ...(context.modules ? { JARVIS_MODULES: context.modules.join(',') } : {}),
                 },
             },
         },
@@ -75,7 +77,7 @@ function buildArgs(context, viewFile) {
     const args = [
         '-p',
         '--output-format', 'json',
-        '--system-prompt', `${SYSTEM_PROMPT}
+        '--system-prompt', `${context.systemPrompt || SYSTEM_PROMPT}
 
 현재 시각(한국): ${nowKst()}`,
         '--tools', '',
@@ -180,4 +182,4 @@ async function runCliAgent(userText, context = {}, history = []) {
     };
 }
 
-module.exports = { runCliAgent };
+module.exports = { runCliAgent, SYSTEM_PROMPT };

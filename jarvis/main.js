@@ -9,6 +9,7 @@ const { runCliAgent } = require('./claudeCli');
 const { getEnabledModules } = require('./modules');
 const { startScheduleRunner } = require('./scheduleRunner');
 const confirm = require('./confirm');
+const { startHelperBot } = require('./helper');
 
 // 자비스(Claude 구독 비서)를 실행한다 (주식봇 stock-bot/src/index.js와 별개).
 // 개인 구독을 쓰므로 허용한 사용자만 응답하게 한다.
@@ -44,8 +45,8 @@ async function main() {
     }
 
     const client = startAssistantBot({
-        token: process.env.DISCORD_BOT_TOKEN,
-        tokenName: 'DISCORD_BOT_TOKEN',
+        token: process.env.JARVIS_DISCORD_TOKEN,
+        tokenName: 'JARVIS_DISCORD_TOKEN',
         agent: runCliAgent,
         requireAnthropicKey: false,
         allowedUserIds,
@@ -59,6 +60,9 @@ async function main() {
     // 주식봇(npm start)도 같이 켜 두면 두 번씩 올라가니 주식봇은 끈다.
     cron.schedule('0 8 * * *', () => updateStockCache(), { timezone: 'Asia/Seoul' });
     registerScheduler(client);
+
+    // 자비스가 일을 넘기는 보조봇 (FRIDAY_DISCORD_TOKEN이 있을 때만, helper.config.js)
+    startHelperBot({ jarvisClient: client, allowedUserIds });
 
     // 대화로 등록한 예약 작업(modules/schedule.js)을 실행한다. 예약 모듈을 끈 경우에는 돌리지 않는다.
     if (modules.some((m) => m.name === 'schedule')) {

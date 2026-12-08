@@ -23,6 +23,8 @@ const { buildDigestPayload } = require('../stock-bot/src/ui/devIssueView');
 const { saveDigest } = require('../stock-bot/src/service/devIssueStore');
 const { sendBriefingToChannel } = require('../stock-bot/src/service/briefingDelivery');
 const { sendConfirm } = require('./confirm');
+const { getHelperUserId } = require('./helperRef');
+const helperConfig = require('./helper.config');
 
 // 한 답변에 카드가 너무 많이 붙지 않게 한다.
 const MAX_VIEWS = 5;
@@ -100,6 +102,19 @@ async function sendDevIssues(message, { issues, updatedAt }) {
     saveDigest(sent.id, issues, updatedAt);
 }
 
+// 보조봇을 멘션해서 일을 넘긴다. 형식은 helper.js의 parseHandoff와 맞춘다.
+async function sendHandoff(message, { task }) {
+    const helperId = getHelperUserId();
+    if (!helperId) {
+        return message.reply(`⚠️ ${helperConfig.name} 연결이 아직 안 돼서 넘기지 못했어요.`);
+    }
+    return message.reply({
+        content: `<@${helperId}> 📨 <@${message.author.id}>님 요청
+${task}`.slice(0, 1900),
+        allowedMentions: { users: [helperId] },
+    });
+}
+
 async function sendView(message, { type, data }) {
     switch (type) {
         case 'quote':
@@ -118,6 +133,8 @@ async function sendView(message, { type, data }) {
             return sendBriefingToChannel(message.channel, data);
         case 'confirm':
             return sendConfirm(message, data);
+        case 'handoff':
+            return sendHandoff(message, data);
         default:
             return null;
     }
