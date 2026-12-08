@@ -12,12 +12,18 @@ require('dotenv').config({ path: path.join(__dirname, '../.env'), quiet: true })
 
 const readline = require('readline');
 const { getEnabledModules } = require('./modules');
+const { needsConfirm, describe } = require('./confirm');
 
 const SERVER_INFO = { name: 'jarvis-tools', version: '1.0.0' };
 const DEFAULT_PROTOCOL_VERSION = '2025-06-18';
 
 // 관심종목은 디스코드 사용자별로 저장되므로, 자비스가 넘겨준 사용자 ID로 실행한다.
-const context = { userId: process.env.JARVIS_DISCORD_USER_ID || '' };
+// 예약 작업은 대화 중인 채널에 결과를 올리므로 채널 ID도 받는다. 예약 실행 중이면 scheduled가 켜진다.
+const context = {
+    userId: process.env.JARVIS_DISCORD_USER_ID || '',
+    channelId: process.env.JARVIS_DISCORD_CHANNEL_ID || '',
+    scheduled: process.env.JARVIS_SCHEDULED_RUN === '1',
+};
 
 // 도구가 넘겨준 카드용 원본 데이터를 자비스가 정해 준 파일에 한 줄씩 남긴다. 자비스가 답변 뒤에 카드로 그린다(views.js).
 const VIEW_FILE = process.env.JARVIS_VIEW_FILE || '';
@@ -55,6 +61,15 @@ async function callTool(params) {
     const mod = findModule(name);
     if (!mod) {
         return { content: [{ type: 'text', text: `알 수 없는 도구: ${name}` }], isError: true };
+    }
+    // 지우기처럼 되돌리기 어려운 도구는 실행하지 않고 승인 버튼 카드만 남긴다 (confirm.js).
+    if (needsConfirm(name, context)) {
+        if (!context.onView) {
+            return { content: [{ type: 'text', text: '이 작업은 디스코드에서 승인 버튼을 눌러야 실행할 수 있습니다.' }], isError: true };
+        }
+        const input = params.arguments || {};
+        context.onView('confirm', { tool: name, input, summary: describe(name, input) });
+        return { content: [{ type: 'text', text: '아직 실행하지 않았습니다. 답변 아래에 [실행] [취소] 버튼을 띄웠으니, 사용자가 [실행]을 눌러야 처리된다고 짧게 안내하세요. 같은 도구를 다시 부르지 마세요.' }] };
     }
     try {
         const text = await mod.executeTool(name, params.arguments || {}, context);

@@ -4,6 +4,7 @@
 const MODULES = {
     stock: () => require('./stock'),
     devlog: () => require('./devlog'),
+    schedule: () => require('./schedule'),
 };
 
 function getEnabledModules() {

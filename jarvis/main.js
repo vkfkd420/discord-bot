@@ -7,6 +7,8 @@ const devIssueCommand = require('../stock-bot/src/commands/devissue');
 const { CARD_BUTTON_PREFIX } = require('../stock-bot/src/ui/devIssueView');
 const { runCliAgent } = require('./claudeCli');
 const { getEnabledModules } = require('./modules');
+const { startScheduleRunner } = require('./scheduleRunner');
+const confirm = require('./confirm');
 
 // 자비스(Claude 구독 비서)를 실행한다 (주식봇 stock-bot/src/index.js와 별개).
 // 개인 구독을 쓰므로 허용한 사용자만 응답하게 한다.
@@ -58,8 +60,22 @@ async function main() {
     cron.schedule('0 8 * * *', () => updateStockCache(), { timezone: 'Asia/Seoul' });
     registerScheduler(client);
 
+    // 대화로 등록한 예약 작업(modules/schedule.js)을 실행한다. 예약 모듈을 끈 경우에는 돌리지 않는다.
+    if (modules.some((m) => m.name === 'schedule')) {
+        client.once('ready', () => startScheduleRunner(client, runCliAgent));
+    }
+
     // 이슈 카드 ◀ ▶ 넘김 버튼 (자동 게시·자비스 답변 카드 공통, 주식봇 index.js와 같은 처리)
     client.on('interactionCreate', async (interaction) => {
+        // 위험한 작업 승인 버튼 (confirm.js)
+        if (interaction.isButton() && interaction.customId.startsWith(confirm.BUTTON_PREFIX)) {
+            try {
+                await confirm.handleConfirm(interaction, modules);
+            } catch (err) {
+                console.error('[승인] 처리 실패:', err.message);
+            }
+            return;
+        }
         if (!interaction.isButton() || !interaction.customId.startsWith(CARD_BUTTON_PREFIX)) return;
         try {
             await devIssueCommand.handleCard(interaction);

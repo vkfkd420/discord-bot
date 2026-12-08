@@ -22,6 +22,7 @@ const { buildWhyPayload } = require('../stock-bot/src/ui/whyView');
 const { buildDigestPayload } = require('../stock-bot/src/ui/devIssueView');
 const { saveDigest } = require('../stock-bot/src/service/devIssueStore');
 const { sendBriefingToChannel } = require('../stock-bot/src/service/briefingDelivery');
+const { sendConfirm } = require('./confirm');
 
 // 한 답변에 카드가 너무 많이 붙지 않게 한다.
 const MAX_VIEWS = 5;
@@ -115,6 +116,8 @@ async function sendView(message, { type, data }) {
             return sendDevIssues(message, data);
         case 'briefing':
             return sendBriefingToChannel(message.channel, data);
+        case 'confirm':
+            return sendConfirm(message, data);
         default:
             return null;
     }
@@ -122,7 +125,9 @@ async function sendView(message, { type, data }) {
 
 // 카드 하나가 실패해도 나머지는 보낸다.
 async function sendViews(message, views) {
-    for (const view of views.slice(0, MAX_VIEWS)) {
+    // 승인 버튼 카드는 개수 제한에 밀려 빠지지 않게 맨 앞에 둔다.
+    const ordered = [...views.filter((v) => v.type === 'confirm'), ...views.filter((v) => v.type !== 'confirm')];
+    for (const view of ordered.slice(0, MAX_VIEWS)) {
         try {
             await sendView(message, view);
         } catch (err) {

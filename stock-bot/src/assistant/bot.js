@@ -90,7 +90,7 @@ function startAssistantBot(options = {}) {
         const key = conversationKey(message.channel.id, message.author.id);
 
         try {
-            const { reply, messages, afterReply } = await agent(text, { userId: message.author.id }, getHistory(key));
+            const { reply, messages, afterReply } = await agent(text, { userId: message.author.id, channelId: message.channel.id }, getHistory(key));
             saveHistory(key, messages);
             for (const chunk of splitMessage(reply)) {
                 await message.reply(chunk);
