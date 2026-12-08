@@ -5,3 +5,6 @@ node_modules/
 stock-bot/src/data/watchlist.json
 jarvis/data/
 stock-bot/src/data/krxStocks.json
+
+# Jarvis logs
+logs/
