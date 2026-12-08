@@ -64,7 +64,7 @@ npm run jarvis      # = npm run assistant
 
 ### 항상 켜 두기 (Windows)
 
-`scripts/run-jarvis.cmd`는 자비스가 꺼지면 10초 뒤 다시 띄우는 루프입니다. 작업 스케줄러에 **로그온 시** 실행 작업(`Jarvis Discord Bot`)으로 등록해 두면 재부팅·크래시 후에도 다시 켜집니다. 로그는 `logs/jarvis.log` (10MB가 넘으면 `jarvis.old.log`로 교체).
+`scripts/run-jarvis.cmd`는 감시 스크립트(`scripts/run-jarvis.js`)를 실행하고, 감시 스크립트는 자비스가 꺼지면 10초 뒤 다시 띄웁니다. 감시 스크립트와 자비스는 콘솔 없이 따로 돌아서 작업이 끝나거나 Ctrl+C 신호가 와도 꺼지지 않고, 이미 감시 중이면 새로 띄우지 않습니다. 작업 스케줄러에 **로그온 시** 실행 작업(`Jarvis Discord Bot`)으로 등록해 두면 재부팅·크래시 후에도 다시 켜집니다. 로그는 `logs/jarvis.log` (10MB가 넘으면 `jarvis.old.log`로 교체).
 
 ```powershell
 $cmd = "$PWD\scripts\run-jarvis.cmd"
@@ -75,7 +75,7 @@ Register-ScheduledTask -TaskName 'Jarvis Discord Bot' -Action $action -Trigger $
 ```
 
 - 코드 수정 후 다시 시작: `node jarvis/main.js` 프로세스만 종료하면 루프가 다시 띄웁니다. 이때 `npm run jarvis`를 따로 실행하면 두 개가 떠 있게 되니 주의하세요.
-- 완전히 끄기: `Stop-ScheduledTask -TaskName 'Jarvis Discord Bot'` 후 남은 node 프로세스(`jarvis/main.js`, `devlog/dist/main.js`) 종료.
+- 완전히 끄기: node 프로세스를 감시 스크립트(`scripts/run-jarvis.js`)부터 종료 (안 그러면 자비스를 다시 띄움), 그다음 `jarvis/main.js`, `devlog/dist/main.js`. 작업 스케줄러 작업은 감시 스크립트를 띄우고 바로 끝나므로 따로 멈출 필요가 없습니다.
 - PC가 절전 모드에 들어가면 그동안은 봇도 멈춥니다.
 
 ## 환경 변수
@@ -228,7 +228,8 @@ discord-bot/
 │   ├── modules/                  # stock · devlog · schedule · handoff
 │   └── data/                     # schedules.json (자동 생성, Git 제외)
 ├── scripts/
-│   └── run-jarvis.cmd            # 자동 재시작 루프 (작업 스케줄러용)
+│   ├── run-jarvis.cmd            # 작업 스케줄러가 실행하는 진입점
+│   └── run-jarvis.js             # 감시 스크립트: 자비스가 꺼지면 다시 띄움, 로그 기록
 ├── devlog/                       # DevLog AI 서버 (NestJS, git subtree, devlog/README.md 참고)
 ├── stock-bot/                    # 주식봇 (npm start)
 │   └── src/
