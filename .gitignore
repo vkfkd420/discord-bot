@@ -4,3 +4,4 @@ node_modules/
 .DS_Store
 stock-bot/src/data/watchlist.json
 jarvis/data/
+stock-bot/src/data/krxStocks.json
