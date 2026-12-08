@@ -144,7 +144,26 @@ async function sendView(message, { type, data }) {
 }
 
 // 카드 하나가 실패해도 나머지는 보낸다.
+// 같은 날짜 업무일지를 프로젝트별로 따로 조회했어도 ◀ ▶로 넘기는 카드 한 장으로 합친다.
+function mergeWorklogViews(views) {
+    const byDate = new Map();
+    const result = [];
+    for (const view of views) {
+        if (view.type !== 'worklogs') { result.push(view); continue; }
+        const prev = byDate.get(view.data.date);
+        if (!prev) {
+            const merged = { ...view, data: { ...view.data } };
+            byDate.set(view.data.date, merged);
+            result.push(merged);
+        } else if (prev.data.project !== view.data.project) {
+            prev.data.project = null; // 그날 업무일지 전체
+        }
+    }
+    return result;
+}
+
 async function sendViews(message, views) {
+    views = mergeWorklogViews(views);
     // 승인 버튼 카드는 개수 제한에 밀려 빠지지 않게 맨 앞에 둔다.
     const ordered = [...views.filter((v) => v.type === 'confirm'), ...views.filter((v) => v.type !== 'confirm')];
     for (const view of ordered.slice(0, MAX_VIEWS)) {
