@@ -12,7 +12,6 @@ const { sendQuoteEmbed } = require('./commands/stock');
 const { loadCache, updateStockCache, searchStock } = require('./service/stockSearch');
 const { registerScheduler } = require('./scheduler');
 const { warmNewsCache } = require('./utils/fetchNews');
-const { startAssistantBot } = require('./assistant/bot');
 const { CARD_BUTTON_PREFIX } = require('./ui/devIssueView');
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
@@ -64,9 +63,6 @@ client.once('ready', async () => {
 
     // RSS 캐시 미리 로드 (첫 /뉴스·/브리핑 응답 지연 방지)
     warmNewsCache();
-
-    // 자연어 AI 비서 (별도 디스코드 애플리케이션, 멘션 시 주가봇/DevLog AI 도구 호출)
-    startAssistantBot();
 });
 
 client.on('interactionCreate', async (interaction) => {

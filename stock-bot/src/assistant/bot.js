@@ -1,7 +1,6 @@
 const fs = require('fs');
 const path = require('path');
 const { Client, GatewayIntentBits, Partials } = require('discord.js');
-const { runAgent } = require('./claude');
 
 const MAX_MESSAGE_LENGTH = 1900;
 
@@ -74,14 +73,12 @@ function splitMessage(text) {
     return chunks;
 }
 
-// 옵션 없이 부르면 기존 AI 비서(ASSISTANT_DISCORD_TOKEN + API 키 에이전트)로 동작한다.
-// 다른 봇(예: Claude 구독 비서)은 토큰·에이전트·허용 사용자를 넘겨서 같은 디스코드 처리 로직을 재사용한다.
+// 자비스(Claude 구독 비서)가 토큰·에이전트·허용 사용자를 넘겨서 이 디스코드 처리 로직을 쓴다.
 function startAssistantBot(options = {}) {
     const {
-        token = process.env.ASSISTANT_DISCORD_TOKEN,
-        tokenName = 'ASSISTANT_DISCORD_TOKEN',
-        agent = runAgent,
-        requireAnthropicKey = true,
+        token,
+        tokenName,
+        agent,
         allowedUserIds = null,
         label = 'AI 비서',
         greeting = '네, 말씀하세요! 예: "삼성전자 주가 알려줘", "오늘 개발 이슈 뭐 있어?", "오늘 할 일 알려줘"',
@@ -90,10 +87,6 @@ function startAssistantBot(options = {}) {
 
     if (!token) {
         console.log(`ℹ️ ${tokenName}이 없어 자연어 ${label}는 비활성화합니다.`);
-        return null;
-    }
-    if (requireAnthropicKey && !process.env.ANTHROPIC_API_KEY) {
-        console.error(`❌ ANTHROPIC_API_KEY가 없어 자연어 ${label}를 시작할 수 없습니다.`);
         return null;
     }
 

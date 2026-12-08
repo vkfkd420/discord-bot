@@ -49,7 +49,6 @@ async function main() {
         token: process.env.JARVIS_DISCORD_TOKEN,
         tokenName: 'JARVIS_DISCORD_TOKEN',
         agent: runCliAgent,
-        requireAnthropicKey: false,
         allowedUserIds,
         label: 'Claude 구독 비서',
         greeting: '네, 말씀하세요!',
