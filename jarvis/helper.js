@@ -8,6 +8,7 @@ const { runCliAgent, SYSTEM_PROMPT } = require('./claudeCli');
 const { getEnabledModules } = require('./modules');
 const { setHelperUserId } = require('./helperRef');
 const confirm = require('./confirm');
+const worklogCard = require('./worklogCard');
 const devIssueCommand = require('../stock-bot/src/commands/devissue');
 const { CARD_BUTTON_PREFIX } = require('../stock-bot/src/ui/devIssueView');
 
@@ -97,6 +98,7 @@ function startHelperBot({ jarvisClient, allowedUserIds }) {
         try {
             if (interaction.customId.startsWith(confirm.BUTTON_PREFIX)) await confirm.handleConfirm(interaction, modules);
             else if (interaction.customId.startsWith(CARD_BUTTON_PREFIX)) await devIssueCommand.handleCard(interaction);
+            else if (interaction.customId.startsWith(worklogCard.BUTTON_PREFIX)) await worklogCard.handleWorklogCard(interaction);
         } catch (err) {
             console.error(`[${helperConfig.name}] 버튼 처리 실패:`, err.message);
         }

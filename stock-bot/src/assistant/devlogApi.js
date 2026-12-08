@@ -101,6 +101,11 @@ function unfinalizeDocument(id) {
     return request(`/documents/${id}/unfinalize`, { method: 'POST' });
 }
 
+// 문서를 버전·근거 기록과 함께 지운다 (DevLog DELETE /documents/:id). 되돌릴 수 없다.
+function deleteDocument(id) {
+    return request(`/documents/${id}`, { method: 'DELETE' });
+}
+
 function fetchAllReports() {
     return request('/documents?type=report');
 }
@@ -122,6 +127,7 @@ module.exports = {
     fetchDocuments,
     fetchEvents,
     fetchDocument,
+    deleteDocument,
     generateReport,
     finalizeDocument,
     generateWorklog,

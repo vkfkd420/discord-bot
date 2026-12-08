@@ -66,6 +66,6 @@ module.exports = {
     label: 'DevLog',
     toolDefinitions: DEVLOG_TOOL_DEFINITIONS,
     toolNames: DEVLOG_TOOL_NAMES,
-    executeTool: (name, input) => executeDevlogTool(name, input),
+    executeTool: (name, input, context) => executeDevlogTool(name, input, context),
     start,
 };

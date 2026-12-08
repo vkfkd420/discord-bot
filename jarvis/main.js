@@ -10,6 +10,7 @@ const { runCliAgent } = require('./claudeCli');
 const { getEnabledModules } = require('./modules');
 const { startScheduleRunner } = require('./scheduleRunner');
 const confirm = require('./confirm');
+const worklogCard = require('./worklogCard');
 const { startHelperBot } = require('./helper');
 
 // 자비스(Claude 구독 비서)를 실행한다 (주식봇 stock-bot/src/index.js와 별개).
@@ -79,6 +80,15 @@ async function main() {
                 await confirm.handleConfirm(interaction, modules);
             } catch (err) {
                 console.error('[승인] 처리 실패:', err.message);
+            }
+            return;
+        }
+        // 업무일지 카드 ◀ ▶ 넘김 버튼 (worklogCard.js)
+        if (interaction.isButton() && interaction.customId.startsWith(worklogCard.BUTTON_PREFIX)) {
+            try {
+                await worklogCard.handleWorklogCard(interaction);
+            } catch (err) {
+                console.error('[업무일지] 카드 넘기기 처리 실패:', err.message);
             }
             return;
         }

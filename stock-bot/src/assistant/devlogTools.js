@@ -19,6 +19,7 @@ const {
     updateAutoDraftSetting,
     updateProject,
     unfinalizeDocument,
+    deleteDocument,
     updateTodo,
 } = require('./devlogApi');
 const { formatDueDate, parseWorklog, PRIORITY_LABEL, sortActiveTodos, truncate } = require('./devlogFormat');
@@ -177,6 +178,30 @@ const DEVLOG_TOOL_DEFINITIONS = [
         },
     },
     {
+        name: 'get_worklog',
+        description: '(DevLog AI) 특정 날짜의 업무일지(초안·확정 모두) 전체 내용을 봅니다. 요약, 트러블슈팅, 내일 할 일, 메모와 커밋·파일 수가 나오고 카드로도 표시됩니다.',
+        input_schema: {
+            type: 'object',
+            properties: {
+                date: { type: 'string', description: '업무일지 날짜 YYYY-MM-DD' },
+                project: { type: 'string', description: '같은 날짜에 업무일지가 여러 개일 때 프로젝트 이름 (선택)' },
+            },
+            required: ['date'],
+        },
+    },
+    {
+        name: 'delete_worklog_draft',
+        description: '(DevLog AI) 확정하지 않은 업무일지 초안(draft)을 버전 기록과 함께 삭제합니다. 되돌릴 수 없습니다. 확정된 업무일지는 지우지 않으니, 지우려면 먼저 unfinalize_worklog로 되돌려야 합니다. 사용자가 삭제를 분명히 요청했을 때만 쓰고, 날짜가 애매하면 먼저 list_worklog_drafts로 확인하세요.',
+        input_schema: {
+            type: 'object',
+            properties: {
+                date: { type: 'string', description: '삭제할 업무일지 초안 날짜 YYYY-MM-DD' },
+                project: { type: 'string', description: '같은 날짜에 초안이 여러 개일 때 프로젝트 이름 (선택)' },
+            },
+            required: ['date'],
+        },
+    },
+    {
         name: 'get_autodraft_settings',
         description: '(DevLog AI) 자동 업무일지 초안 생성 스케줄 설정을 봅니다.',
         input_schema: { type: 'object', properties: {} },
@@ -248,7 +273,45 @@ function describeAutodraft(setting) {
     return `상태: ${setting.enabled ? '켜짐' : '꺼짐'} / 실행 시각: ${setting.time} / 실행 요일: ${days || '없음'} / 마지막 실행일: ${setting.lastRunDate ?? '없음'}`;
 }
 
-async function executeDevlogTool(name, input) {
+// 업무일지 한 건을 글로 풀어 쓴다 (모델이 읽을 전체 내용). 카드(자비스 views.js 'worklog')도 같이 남긴다.
+function describeWorklog({ date, project, status, content }) {
+    const worklog = parseWorklog(content);
+    if (!worklog) return `${date} [${project}] 업무일지 (${status === 'final' ? '확정' : '초안'})\n${content ?? '내용 없음'}`;
+    const lines = [
+        `${date} [${project}] 업무일지 (${status === 'final' ? '확정' : '초안'}) — 커밋 ${worklog.commits} · 파일 ${worklog.files} · AI 질문 ${worklog.aiQuestions} · 오류 ${worklog.errors}`,
+        `요약: ${worklog.summary || '없음'}`,
+    ];
+    if (worklog.troubleshooting) lines.push(`트러블슈팅: ${worklog.troubleshooting}`);
+    if (worklog.tomorrow) lines.push(`내일 할 일: ${worklog.tomorrow}`);
+    if (worklog.note) lines.push(`메모: ${worklog.note}`);
+    return lines.join('\n');
+}
+
+// 그날 업무일지를 초안·확정 상관없이 모두 읽는다. projectQuery가 있으면 이름에 포함된 프로젝트만.
+// 자비스 업무일지 카드(jarvis/worklogCard.js)도 ◀ ▶ 버튼을 누를 때마다 이걸로 다시 읽는다.
+async function loadWorklogs(date, projectQuery) {
+    const [docs, projects] = await Promise.all([fetchAllWorklogDocuments(), fetchProjects(true)]);
+    const nameOf = (doc) => projects.find((p) => p.id === doc.projectId)?.name ?? '알 수 없는 프로젝트';
+    let matched = docs.filter((d) => String(d.periodStart).slice(0, 10) === date);
+    if (projectQuery) {
+        matched = matched.filter((d) => nameOf(d).toLowerCase().includes(String(projectQuery).toLowerCase()));
+    }
+    const items = [];
+    for (const doc of matched) {
+        const detail = await fetchDocument(doc.id);
+        items.push({ date, project: nameOf(doc), status: doc.status, content: detail.content });
+    }
+    return items;
+}
+
+// 업무일지 카드(◀ ▶로 넘겨 보는 한 장)를 남기고, 모델에게 카드 내용을 되풀이하지 말라고 알린다.
+function emitWorklogCard(context, date, project) {
+    if (typeof context?.onView !== 'function') return '';
+    context.onView('worklogs', { date, project: project || null });
+    return '\n\n※ 이 업무일지는 답변 아래 카드로 표시됩니다(여러 개면 ◀ ▶로 넘겨 봄). 요약·숫자·내일 할 일을 답변에 되풀이하지 말고, 필요한 말만 한두 문장으로 답하세요.';
+}
+
+async function executeDevlogTool(name, input, context = {}) {
     switch (name) {
         case 'list_projects': {
             const projects = await fetchProjects(true);
@@ -470,13 +533,14 @@ async function executeDevlogTool(name, input) {
             const lines = [];
             for (const p of targets) {
                 try {
-                    await generateWorklog(p.id, date);
-                    lines.push(`✅ ${p.name}`);
+                    const result = await generateWorklog(p.id, date);
+                    lines.push(`✅ ${describeWorklog({ date, project: p.name, status: 'draft', content: result?.content })}`);
                 } catch (err) {
                     lines.push(`❌ ${p.name}: ${err.message}`);
                 }
             }
-            return `${date} 업무일지 초안 생성 결과\n${lines.join('\n')}`;
+            const cardNote = lines.some((l) => l.startsWith('✅')) ? emitWorklogCard(context, date, input.project) : '';
+            return `${date} 업무일지 초안 생성 결과\n${lines.join('\n')}${cardNote}`;
         }
 
         case 'finalize_worklog': {
@@ -491,6 +555,22 @@ async function executeDevlogTool(name, input) {
             if (error) return error;
             await unfinalizeDocument(doc.id);
             return `${String(doc.periodStart).slice(0, 10)} [${projectName}] 업무일지 확정을 취소했습니다. 다시 초안 상태라 편집·재생성할 수 있어요.`;
+        }
+
+        case 'get_worklog': {
+            // 그날 업무일지를 초안·확정 상관없이 모두 보여 준다 (프로젝트가 여러 개면 카드를 ◀ ▶로 넘겨 봄).
+            const date = String(input.date || '').trim();
+            const items = await loadWorklogs(date, input.project);
+            if (items.length === 0) return `${date}${input.project ? ` ${input.project}` : ''} 기준으로 찾은 업무일지: 없음. 날짜나 상태를 확인해 주세요.`;
+            const parts = items.map(describeWorklog);
+            return `${date} 업무일지 ${items.length}개\n\n${parts.join('\n\n')}${emitWorklogCard(context, date, input.project)}`;
+        }
+
+        case 'delete_worklog_draft': {
+            const { doc, projectName, error } = await findWorklogDraft(String(input.date || '').trim(), input.project);
+            if (error) return error;
+            await deleteDocument(doc.id);
+            return `${String(doc.periodStart).slice(0, 10)} [${projectName}] 업무일지 초안을 삭제했습니다.`;
         }
 
         case 'get_autodraft_settings': {
@@ -514,4 +594,4 @@ async function executeDevlogTool(name, input) {
 
 const DEVLOG_TOOL_NAMES = new Set(DEVLOG_TOOL_DEFINITIONS.map((t) => t.name));
 
-module.exports = { DEVLOG_TOOL_DEFINITIONS, DEVLOG_TOOL_NAMES, executeDevlogTool, findWorklogDraft };
+module.exports = { DEVLOG_TOOL_DEFINITIONS, DEVLOG_TOOL_NAMES, executeDevlogTool, findWorklogDraft, loadWorklogs };

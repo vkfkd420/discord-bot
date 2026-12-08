@@ -23,6 +23,7 @@ const { buildDigestPayload } = require('../stock-bot/src/ui/devIssueView');
 const { saveDigest } = require('../stock-bot/src/service/devIssueStore');
 const { sendBriefingToChannel } = require('../stock-bot/src/service/briefingDelivery');
 const { sendConfirm } = require('./confirm');
+const { sendWorklogCard } = require('./worklogCard');
 const { getHelperUserId } = require('./helperRef');
 const helperConfig = require('./helper.config');
 
@@ -135,6 +136,8 @@ async function sendView(message, { type, data }) {
             return sendConfirm(message, data);
         case 'handoff':
             return sendHandoff(message, data);
+        case 'worklogs':
+            return sendWorklogCard(message, data);
         default:
             return null;
     }

@@ -14,6 +14,7 @@ const CONFIRM_TOOLS = {
     archive_project: (i) => `프로젝트 **${i.project}** 비활성화/활성화 전환`,
     add_project: (i) => `프로젝트 등록: **${i.name}** (${i.path}) — 커넥터 등록과 동기화까지 실행`,
     finalize_worklog: (i) => `업무일지 확정: **${i.date}**${i.project ? ` (${i.project})` : ''} — 확정하면 편집·재생성이 막혀요 (확정 취소로 되돌릴 수 있음)`,
+    delete_worklog_draft: (i) => `업무일지 초안 삭제: **${i.date}**${i.project ? ` (${i.project})` : ''} — 버전 기록까지 지워지고 되돌릴 수 없어요`,
     update_autodraft_settings: (i) => `자동 업무일지 설정 변경: ${JSON.stringify(i)}`,
     remove_schedule: (i) => {
         const s = loadSchedules().find((x) => x.id === i.id);

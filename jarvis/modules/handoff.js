@@ -31,7 +31,7 @@ module.exports = {
     toolNames: new Set(TOOL_DEFINITIONS.map((t) => t.name)),
     async executeTool(name, input, context) {
         if (!enabled) return `${helperConfig.name} 설정이 없습니다 (FRIDAY_DISCORD_TOKEN).`;
-        if (context.scheduled) return '예약 실행 중에는 일을 넘길 수 없습니다.';
+        // 예약 실행 중에도 넘길 수 있다 (예: 매일 18시 업무일지 초안). 프라이데이는 예약·넘기기 도구가 없어 되돌아오지 않는다.
         const task = String(input.task || '').trim();
         if (!task) return '넘길 요청 내용이 비어 있습니다.';
         if (typeof context.onView !== 'function') return '지금은 일을 넘길 수 없습니다.';
