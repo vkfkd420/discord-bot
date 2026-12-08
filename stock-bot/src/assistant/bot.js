@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const { Client, GatewayIntentBits, Partials } = require('discord.js');
 const { runAgent } = require('./claude');
 
@@ -8,6 +10,35 @@ const MAX_MESSAGE_LENGTH = 1900;
 const CONVERSATION_TTL_MS = 15 * 60 * 1000;
 const MAX_HISTORY_MESSAGES = 20;
 const conversations = new Map();
+// historyFile 옵션을 주면 대화 기록을 파일에도 저장해서 봇이 재시작돼도 이어서 대화한다.
+let historyFile = null;
+
+function loadHistoryFile() {
+    try {
+        const saved = JSON.parse(fs.readFileSync(historyFile, 'utf8'));
+        for (const [key, entry] of Object.entries(saved)) {
+            if (Date.now() - entry.updatedAt <= CONVERSATION_TTL_MS) conversations.set(key, entry);
+        }
+    } catch (err) {
+        if (err.code !== 'ENOENT') console.error('[대화 기록] 불러오기 실패:', err.message);
+    }
+}
+
+function writeHistoryFile() {
+    try {
+        const now = Date.now();
+        const live = {};
+        for (const [key, entry] of conversations) {
+            if (now - entry.updatedAt <= CONVERSATION_TTL_MS) live[key] = entry;
+        }
+        fs.mkdirSync(path.dirname(historyFile), { recursive: true });
+        const tmp = `${historyFile}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(live));
+        fs.renameSync(tmp, historyFile);
+    } catch (err) {
+        console.error('[대화 기록] 저장 실패:', err.message);
+    }
+}
 
 function conversationKey(channelId, userId) {
     return `${channelId}:${userId}`;
@@ -29,6 +60,7 @@ function saveHistory(key, messages) {
         trimmed = trimmed.slice(2);
     }
     conversations.set(key, { messages: trimmed, updatedAt: Date.now() });
+    if (historyFile) writeHistoryFile();
 }
 
 function splitMessage(text) {
@@ -53,6 +85,7 @@ function startAssistantBot(options = {}) {
         allowedUserIds = null,
         label = 'AI 비서',
         greeting = '네, 말씀하세요! 예: "삼성전자 주가 알려줘", "오늘 개발 이슈 뭐 있어?", "오늘 할 일 알려줘"',
+        historyFile: historyFileOption = null,
     } = options;
 
     if (!token) {
@@ -62,6 +95,11 @@ function startAssistantBot(options = {}) {
     if (requireAnthropicKey && !process.env.ANTHROPIC_API_KEY) {
         console.error(`❌ ANTHROPIC_API_KEY가 없어 자연어 ${label}를 시작할 수 없습니다.`);
         return null;
+    }
+
+    if (historyFileOption) {
+        historyFile = historyFileOption;
+        loadHistoryFile();
     }
 
     const client = new Client({

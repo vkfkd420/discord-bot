@@ -1,4 +1,5 @@
 const { parsed: jarvisEnv = {} } = require('dotenv').config();
+const path = require('path');
 const cron = require('node-cron');
 const { startAssistantBot } = require('../stock-bot/src/assistant/bot');
 const { registerScheduler } = require('../stock-bot/src/scheduler');
@@ -52,6 +53,8 @@ async function main() {
         allowedUserIds,
         label: 'Claude 구독 비서',
         greeting: '네, 말씀하세요!',
+        // 재시작해도 최근 대화를 이어 가도록 파일에 저장 (Git 제외 폴더)
+        historyFile: path.join(__dirname, 'data', 'conversations.json'),
     });
 
     if (!client) process.exit(1);
