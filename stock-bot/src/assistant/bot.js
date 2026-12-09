@@ -98,6 +98,8 @@ function startAssistantBot(options = {}) {
     const client = new Client({
         intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
         partials: [Partials.Channel],
+        // 답변은 AI가 쓰고 뉴스 같은 외부 글의 영향을 받으므로 @everyone·역할 알림은 막고 사용자 멘션만 허용한다.
+        allowedMentions: { parse: ['users'], repliedUser: true },
     });
 
     client.once('ready', (readyClient) => {

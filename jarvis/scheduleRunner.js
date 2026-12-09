@@ -56,6 +56,22 @@ async function runSchedule(client, agent, item) {
     }
 }
 
+const MISSED_GRACE_MS = 60 * 1000;
+
+async function notifyMissed(client, item) {
+    console.log(`[예약 작업] 놓친 1회 예약 정리: ${item.id} ${item.title} (${item.runAt})`);
+    try {
+        const channel = await client.channels.fetch(item.channelId);
+        const when = new Date(item.runAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
+        await channel.send({
+            content: `<@${item.userId}> ⚠️ 1회 예약 **${item.title}**(${when})은 그 시각에 자비스가 꺼져 있어서 실행하지 못했어요. 예약은 지웠으니 필요하면 다시 부탁해 주세요.`,
+            allowedMentions: { users: [item.userId] },
+        });
+    } catch (err) {
+        console.error('[예약 작업] 놓친 예약 알림 실패:', err.message);
+    }
+}
+
 function sync(client, agent) {
     let list;
     try {
@@ -64,6 +80,19 @@ function sync(client, agent) {
         // 파일을 못 읽었을 때는 지금 등록된 예약을 그대로 두고 다음 변경 때 다시 읽는다.
         console.error('[예약 작업]', err.message);
         return;
+    }
+    // 자비스가 꺼져 있던 동안 시각이 지나간 1회 예약은 실행하지 않고 알린 뒤 지운다 (그대로 두면 다음 해 같은 날 실행됨).
+    const missed = list.filter((item) => item.once && item.runAt && !running.has(item.id) && Date.parse(item.runAt) < Date.now() - MISSED_GRACE_MS);
+    if (missed.length) {
+        const ids = new Set(missed.map((item) => item.id));
+        try {
+            saveSchedules(list.filter((item) => !ids.has(item.id)));
+        } catch (err) {
+            console.error('[예약 작업] 놓친 1회 예약 정리 실패:', err.message);
+            return;
+        }
+        for (const item of missed) notifyMissed(client, item);
+        list = list.filter((item) => !ids.has(item.id));
     }
     const seen = new Set();
     for (const item of list) {

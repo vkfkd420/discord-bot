@@ -17,7 +17,8 @@ const { registerScheduler } = require('./scheduler');
 const { warmNewsCache } = require('./utils/fetchNews');
 const { CARD_BUTTON_PREFIX } = require('./ui/devIssueView');
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+// 브리핑 등 AI가 쓴 글이 @everyone·역할 알림을 보내지 않게 사용자 멘션만 허용한다.
+const client = new Client({ intents: [GatewayIntentBits.Guilds], allowedMentions: { parse: ['users'], repliedUser: true } });
 
 client.commands = new Collection();
 client.commands.set(newsCommand.data.name, newsCommand);

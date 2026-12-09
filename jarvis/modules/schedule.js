@@ -46,6 +46,16 @@ function formatItem(s) {
     return `- [${s.id}] ${s.title} | cron \`${s.cron}\`${s.once ? ' (1회)' : ''} | 요청: ${s.prompt}`;
 }
 
+function nextRunAt(expr) {
+    const task = cron.schedule(expr, () => {}, { timezone: 'Asia/Seoul' });
+    try {
+        return task.getNextRun()?.toISOString() || null;
+    } finally {
+        task.stop();
+        task.destroy?.();
+    }
+}
+
 function addSchedule(input, context) {
     if (context.scheduled) return '예약 실행 중에는 예약을 추가할 수 없습니다.';
     if (!context.userId || !context.channelId) return '사용자나 채널 정보를 알 수 없어 예약할 수 없습니다.';
@@ -73,6 +83,8 @@ function addSchedule(input, context) {
         cron: expr,
         prompt,
         once: Boolean(input.once),
+        // 1회 예약은 실행될 시각을 적어 둔다. 그 시각에 자비스가 꺼져 있었으면 다음 해에 실행되지 않게 실행기가 알리고 정리한다.
+        ...(input.once ? { runAt: nextRunAt(expr) } : {}),
         userId: context.userId,
         channelId: context.channelId,
         createdAt: new Date().toISOString(),
