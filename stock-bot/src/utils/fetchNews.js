@@ -146,7 +146,18 @@ async function fetchFeedItems(url, perFeed = 15) {
     }
 }
 
+// /왜 분석이 부를 때마다 피드를 다시 받지 않게 기간별로 5분 동안 저장해 둔다.
+const extendedCache = new Map();
+
 async function fetchNewsExtended(maxAgeHours = 24) {
+    const cached = extendedCache.get(maxAgeHours);
+    if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.result;
+    const result = await fetchNewsExtendedFresh(maxAgeHours);
+    extendedCache.set(maxAgeHours, { result, at: Date.now() });
+    return result;
+}
+
+async function fetchNewsExtendedFresh(maxAgeHours) {
     const [usRaw, krRaw] = await Promise.all([
         Promise.all(RSS_FEEDS.us.map((url) => fetchFeedItems(url, 20))),
         Promise.all(RSS_FEEDS.kr.map((url) => fetchFeedItems(url, 20))),

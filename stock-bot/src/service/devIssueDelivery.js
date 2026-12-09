@@ -6,10 +6,16 @@ const { findOrCreateDailyThread } = require('./dailyThread');
 
 const THREAD_PREFIX = '🗞️ 오늘의 이슈 · ';
 
+// 수집 결과는 15분 동안 같은 것을 돌려주므로(fetchDevIssues 캐시), 그동안은 AI 요약도 다시 만들지 않는다.
+let lastDigest = null;
+
 async function generateDevIssueDigest({ perCategory = 3 } = {}) {
     const { all } = await fetchDevIssues({ perCategory });
     if (!all.length) return [];
-    return summarizeDevIssues(all);
+    if (lastDigest && lastDigest.source === all) return lastDigest.issues;
+    const issues = await summarizeDevIssues(all);
+    lastDigest = { source: all, issues };
+    return issues;
 }
 
 async function sendDevIssuesToChannel(channel) {

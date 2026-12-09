@@ -212,21 +212,21 @@ async function fetchDevIssues({ force = false, perCategory = 3 } = {}) {
         return issueCache;
     }
 
-    const byCategory = {};
-    for (const [category, def] of Object.entries(CATEGORIES)) {
-        const limit = def.limit ?? perCategory;
-        const [hn, rss] = await Promise.all([
-            fetchCategoryHn(category, def, limit),
-            fetchCategoryRss(category, def, limit),
-        ]);
-        // HN items are already filtered to only the more notable ones (see MIN_HN_POINTS),
-        // so they take priority; RSS fills any remaining slots up to the limit in total.
-        // 핫이슈는 아래에서 다른 카테고리와 겹치는 글을 뺀 뒤 자르므로 후보를 다 남긴다.
-        byCategory[category] = {
-            label: def.label,
-            items: def.hnFrontPage ? interleave(rss, hn) : [...hn, ...rss].slice(0, limit),
-        };
-    }
+    // 분야 7개를 하나씩 기다리면 느려서 한꺼번에 가져온다 (결과 순서는 CATEGORIES 순서 그대로).
+    const entries = await Promise.all(
+        Object.entries(CATEGORIES).map(async ([category, def]) => {
+            const limit = def.limit ?? perCategory;
+            const [hn, rss] = await Promise.all([
+                fetchCategoryHn(category, def, limit),
+                fetchCategoryRss(category, def, limit),
+            ]);
+            // HN items are already filtered to only the more notable ones (see MIN_HN_POINTS),
+            // so they take priority; RSS fills any remaining slots up to the limit in total.
+            // 핫이슈는 아래에서 다른 카테고리와 겹치는 글을 뺀 뒤 자르므로 후보를 다 남긴다.
+            return [category, { label: def.label, items: def.hnFrontPage ? interleave(rss, hn) : [...hn, ...rss].slice(0, limit) }];
+        })
+    );
+    const byCategory = Object.fromEntries(entries);
 
     const taken = new Set(
         Object.entries(byCategory)

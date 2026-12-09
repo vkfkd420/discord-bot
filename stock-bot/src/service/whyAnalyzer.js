@@ -245,19 +245,17 @@ async function collectPeerContext(item) {
     const peerKeys = PEER_MAP[item.code] || PEER_MAP[item.ticker] || [];
     if (!peerKeys.length) return [];
 
-    const lines = [];
-    for (const key of peerKeys.slice(0, 2)) {
-        const peerItem =
-            item.kind === 'kr'
-                ? { kind: 'kr', code: key, name: key, suffix: '.KS', market: 'KOSPI' }
-                : { kind: 'us', ticker: key, name: key, market: 'US' };
-
-        const q = await getWatchlistQuote(peerItem);
-        if (q) {
-            lines.push(`${q.name}: ${q.changePct} (${q.change})`);
-        }
-    }
-    return lines;
+    // 비교 종목 시세를 한꺼번에 가져온다 (순서는 PEER_MAP 그대로).
+    const quotes = await Promise.all(
+        peerKeys.slice(0, 2).map((key) => {
+            const peerItem =
+                item.kind === 'kr'
+                    ? { kind: 'kr', code: key, name: key, suffix: '.KS', market: 'KOSPI' }
+                    : { kind: 'us', ticker: key, name: key, market: 'US' };
+            return getWatchlistQuote(peerItem);
+        })
+    );
+    return quotes.filter(Boolean).map((q) => `${q.name}: ${q.changePct} (${q.change})`);
 }
 
 function extractJson(text) {

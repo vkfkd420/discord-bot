@@ -114,15 +114,13 @@ function fallbackPoint(newsItems) {
 
 async function generateDailyPoints(items) {
     const { all: cachedNews } = await fetchNewsByRegion();
-    const contexts = [];
-
-    for (const item of items) {
-        const newsItems = await collectNewsForItem(item, cachedNews);
-        contexts.push({
+    // 종목별 뉴스(미국 종목은 Yahoo RSS)를 하나씩 기다리지 않고 한꺼번에 모은다 (순서는 items 그대로).
+    const contexts = await Promise.all(
+        items.map(async (item) => ({
             name: item.name,
-            newsLines: pickNewsLines(newsItems),
-        });
-    }
+            newsLines: pickNewsLines(await collectNewsForItem(item, cachedNews)),
+        }))
+    );
 
     const allEmpty = contexts.every((c) => c.newsLines.length === 0);
     if (allEmpty) {
