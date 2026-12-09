@@ -64,7 +64,7 @@ npm run jarvis      # = npm run assistant
 
 ### 항상 켜 두기 (Windows)
 
-`scripts/run-jarvis.cmd`는 감시 스크립트(`scripts/run-jarvis.js`)를 실행하고, 감시 스크립트는 자비스가 꺼지면 10초 뒤 다시 띄웁니다. 감시 스크립트와 자비스는 콘솔 없이 따로 돌아서 작업이 끝나거나 Ctrl+C 신호가 와도 꺼지지 않고, 이미 감시 중이면 새로 띄우지 않습니다. 작업 스케줄러에 **부팅 시** 실행 작업(`Jarvis Discord Bot`)으로 등록해 두면 재부팅·크래시 후에도 윈도우 로그인 없이 다시 켜집니다. 로그는 `logs/jarvis.log` (10MB가 넘으면 `jarvis.old.log`로 교체). `run-jarvis.cmd`는 Node v26(`%APPDATA%\nvm\v26.14.0`)을 고정해서, 다른 프로젝트 때문에 `nvm use`로 버전을 바꿔도 자비스는 영향을 받지 않습니다.
+`scripts/run-jarvis.cmd`는 감시 스크립트(`scripts/run-jarvis.js`)를 실행하고, 감시 스크립트는 자비스가 꺼지면 10초 뒤 다시 띄웁니다. 감시 스크립트와 자비스는 콘솔 없이 따로 돌아서 작업이 끝나거나 Ctrl+C 신호가 와도 꺼지지 않고, 이미 감시 중이면 새로 띄우지 않습니다. 작업 스케줄러에 **부팅 시** 실행 작업(`Jarvis Discord Bot`)으로 등록해 두면 재부팅·크래시 후에도 윈도우 로그인 없이 다시 켜집니다. 로그는 `logs/jarvis.log`(오늘 로그)이고, 날짜가 바뀌면 `jarvis-YYYY-MM-DD.log`로 바뀌며 7일이 지난 파일은 지워집니다. `run-jarvis.cmd`는 Node v26(`%APPDATA%\nvm\v26.14.0`)을 고정해서, 다른 프로젝트 때문에 `nvm use`로 버전을 바꿔도 자비스는 영향을 받지 않습니다.
 
 관리자 PowerShell에서 등록합니다. S4U 방식이라 윈도우 비밀번호를 저장하지 않고, Claude 로그인은 `~/.claude` 파일을 그대로 씁니다.
 
@@ -251,7 +251,7 @@ discord-bot/
 │       ├── utils/                # 시세·뉴스·일정·지수 조회
 │       ├── scheduler.js          # 브리핑·개발 이슈 자동 게시
 │       └── data/                 # krxStocks.json · watchlist.json (자동 생성, Git 제외)
-├── logs/                         # jarvis.log (Git 제외)
+├── logs/                         # jarvis.log·날짜별 로그 7일치 (Git 제외)
 ├── .env.example
 └── package.json
 ```

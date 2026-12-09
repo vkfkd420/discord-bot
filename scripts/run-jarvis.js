@@ -1,7 +1,8 @@
 // 자비스 감시 스크립트 (run-jarvis.cmd가 실행). 자비스가 꺼지면 10초 뒤 다시 띄운다.
 // 처음 실행되면 자기 자신을 콘솔 없이(detached) 다시 띄우고 바로 끝난다. 그래야 작업 스케줄러 작업·콘솔이 끝나거나
 // Ctrl+C 신호가 와도 감시 스크립트와 자비스가 같이 꺼지지 않는다. 이미 감시 중이면 새로 띄우지 않는다 (logs/supervisor.pid).
-// 로그: logs/jarvis.log (10MB가 넘으면 jarvis.old.log로 교체)
+// 로그: logs/jarvis.log 는 오늘 로그. 날짜(KST)가 바뀌면 jarvis-YYYY-MM-DD.log 로 바꾸고 7일 지난 파일은 지운다.
+// 자비스 출력도 감시 스크립트를 거쳐 쓰므로 자비스가 계속 켜져 있어도 날짜별로 나뉜다.
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
@@ -9,25 +10,58 @@ const { spawn, execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const LOG_DIR = path.join(ROOT, 'logs');
 const LOG_FILE = path.join(LOG_DIR, 'jarvis.log');
-const OLD_LOG_FILE = path.join(LOG_DIR, 'jarvis.old.log');
-const MAX_LOG_BYTES = 10 * 1024 * 1024;
+const LOG_KEEP_DAYS = 7;
 const RESTART_DELAY_MS = 10 * 1000;
 
 process.on('SIGINT', () => log('Ctrl+C 신호를 받았지만 무시합니다.'));
 process.on('SIGBREAK', () => log('Ctrl+Break 신호를 받았지만 무시합니다.'));
 
-function stamp() {
-    return new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' });
+function stamp(date = new Date()) {
+    return date.toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' });
+}
+
+// 지금 jarvis.log 가 어느 날짜 로그인지 (처음엔 파일 수정 시각으로 판단)
+let logDay = null;
+
+function dayOf(date) {
+    return stamp(date).slice(0, 10);
+}
+
+function rotateLogIfNewDay() {
+    const today = dayOf(new Date());
+    if (logDay === null) {
+        try { logDay = dayOf(fs.statSync(LOG_FILE).mtime); } catch { logDay = today; }
+    }
+    if (logDay === today) return;
+    try {
+        fs.renameSync(LOG_FILE, path.join(LOG_DIR, `jarvis-${logDay}.log`));
+    } catch (err) {
+        if (err.code !== 'ENOENT') return; // 누가 파일을 열고 있으면 다음 기록 때 다시 시도
+    }
+    logDay = today;
+    pruneOldLogs();
+}
+
+function pruneOldLogs() {
+    const cutoff = dayOf(new Date(Date.now() - LOG_KEEP_DAYS * 24 * 60 * 60 * 1000));
+    for (const name of fs.readdirSync(LOG_DIR)) {
+        const m = name.match(/^jarvis-(\d{4}-\d{2}-\d{2})\.log$/);
+        if (m && m[1] < cutoff) {
+            try { fs.unlinkSync(path.join(LOG_DIR, name)); } catch { /* 지우지 못하면 다음에 다시 */ }
+        }
+    }
+}
+
+// 로그를 못 써도 감시 스크립트가 꺼지면 안 되므로 오류는 무시한다.
+function writeLog(chunk) {
+    try {
+        rotateLogIfNewDay();
+        fs.appendFileSync(LOG_FILE, chunk);
+    } catch { /* 디스크·권한 문제 등 */ }
 }
 
 function log(text) {
-    fs.appendFileSync(LOG_FILE, `[${stamp()}] ${text}\n`);
-}
-
-function rotateLog() {
-    try {
-        if (fs.statSync(LOG_FILE).size > MAX_LOG_BYTES) fs.renameSync(LOG_FILE, OLD_LOG_FILE);
-    } catch { /* 로그 파일이 아직 없으면 그대로 */ }
+    writeLog(`[${stamp()}] ${text}\n`);
 }
 
 // 부팅 시 작업은 로그인 세션과 따로 돌아서 관리자 권한 없이는 프로세스를 끌 수 없다.
@@ -71,16 +105,15 @@ function watchFlags() {
 
 function start() {
     if (stopping) return;
-    rotateLog();
     log('jarvis start');
-    const out = fs.openSync(LOG_FILE, 'a');
     child = spawn(process.execPath, [path.join('jarvis', 'main.js')], {
         cwd: ROOT,
-        stdio: ['ignore', out, out],
+        stdio: ['ignore', 'pipe', 'pipe'],
         detached: true,
         windowsHide: true,
     });
-    fs.closeSync(out);
+    child.stdout.on('data', writeLog);
+    child.stderr.on('data', writeLog);
     child.on('exit', (code, signal) => {
         if (stopping) return finish();
         log(`jarvis exited (${signal || code}), restart in ${RESTART_DELAY_MS / 1000}s`);
