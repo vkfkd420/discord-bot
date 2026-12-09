@@ -47,13 +47,24 @@ async function runSchedule(client, agent, item) {
     } finally {
         running.delete(item.id);
         if (item.once) {
-            saveSchedules(loadSchedules().filter((s) => s.id !== item.id));
+            try {
+                saveSchedules(loadSchedules().filter((s) => s.id !== item.id));
+            } catch (err) {
+                console.error(`[예약 작업] 한 번 실행한 예약 ${item.id} 정리 실패:`, err.message);
+            }
         }
     }
 }
 
 function sync(client, agent) {
-    const list = loadSchedules();
+    let list;
+    try {
+        list = loadSchedules();
+    } catch (err) {
+        // 파일을 못 읽었을 때는 지금 등록된 예약을 그대로 두고 다음 변경 때 다시 읽는다.
+        console.error('[예약 작업]', err.message);
+        return;
+    }
     const seen = new Set();
     for (const item of list) {
         const key = `${item.cron}|${item.prompt}|${item.channelId}|${item.once}`;

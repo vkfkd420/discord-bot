@@ -12,18 +12,32 @@ function ensureFile() {
     }
 }
 
+// 읽기에 실패했을 때 빈 목록으로 치고 저장하면 다른 사용자 관심목록까지 지워지므로, 실패는 그대로 알린다.
 function readAll() {
     ensureFile();
     try {
         return JSON.parse(fs.readFileSync(DATA_FILE, 'utf-8'));
-    } catch {
+    } catch (err) {
+        throw new Error(`관심목록 파일을 읽지 못했습니다. 잠시 후 다시 시도해 주세요. (${err.message})`);
+    }
+}
+
+// 보여 주기만 하는 곳은 읽기에 실패해도 빈 목록으로 넘어간다 (저장은 하지 않으므로 데이터는 그대로).
+function readAllOrEmpty() {
+    try {
+        return readAll();
+    } catch (err) {
+        console.error('[관심목록]', err.message);
         return { users: {} };
     }
 }
 
+// 자비스 도구 서버는 메시지마다 다른 프로세스라, 쓰는 도중에 읽지 않도록 임시 파일에 쓰고 바꿔치기한다.
 function writeAll(data) {
     ensureFile();
-    fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
+    const tmp = `${DATA_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
+    fs.renameSync(tmp, DATA_FILE);
 }
 
 function itemKey(item) {
@@ -31,7 +45,7 @@ function itemKey(item) {
 }
 
 function getUserWatchlist(userId) {
-    const data = readAll();
+    const data = readAllOrEmpty();
     return data.users[userId] || [];
 }
 
@@ -72,7 +86,7 @@ function removeFromWatchlist(userId, item) {
 // 브리핑용: 모든 사용자의 관심종목을 중복 없이 모은다 (디스코드 ID가 아닌 테스트용 키는 제외).
 function getAllWatchlistItems() {
     const seen = new Map();
-    for (const [userId, list] of Object.entries(readAll().users || {})) {
+    for (const [userId, list] of Object.entries(readAllOrEmpty().users || {})) {
         if (!/^\d+$/.test(userId)) continue;
         for (const item of list || []) {
             if (!seen.has(itemKey(item))) seen.set(itemKey(item), item);

@@ -17,7 +17,8 @@ const CONFIRM_TOOLS = {
     delete_worklog_draft: (i) => `업무일지 초안 삭제: **${i.date}**${i.project ? ` (${i.project})` : ''} — 버전 기록까지 지워지고 되돌릴 수 없어요`,
     update_autodraft_settings: (i) => `자동 업무일지 설정 변경: ${JSON.stringify(i)}`,
     remove_schedule: (i) => {
-        const s = loadSchedules().find((x) => x.id === i.id);
+        let s = null;
+        try { s = loadSchedules().find((x) => x.id === i.id); } catch { /* 파일을 못 읽으면 id만 보여 준다 */ }
         return s ? `예약 작업 삭제: **${s.title}** (cron \`${s.cron}\`)` : `예약 작업 **${i.id}** 삭제`;
     },
 };
