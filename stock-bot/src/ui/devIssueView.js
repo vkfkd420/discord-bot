@@ -28,7 +28,8 @@ const CATEGORY_ACCENT = {
 
 const SOURCE_ICON = {
     'Hacker News': '🔶',
-    TechCrunch: '🟢',
+    'The Verge': '🔷',
+    Finextra: '💳',
     'Hugging Face': '🤗',
     'Google AI Blog': '🔵',
     'CSS-Tricks': '🎨',

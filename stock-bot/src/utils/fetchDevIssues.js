@@ -23,14 +23,14 @@ const CATEGORIES = {
         hnKeywords: ['AI', 'LLM', 'GPT'],
         rssFeeds: [
             'https://huggingface.co/blog/feed.xml',
-            'https://techcrunch.com/category/artificial-intelligence/feed/',
+            'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml',
             'https://blog.google/technology/ai/rss/',
         ],
     },
     finance: {
         label: '💹 금융',
         hnKeywords: ['fintech', 'trading'],
-        rssFeeds: ['https://techcrunch.com/category/fintech/feed/', 'https://www.yna.co.kr/rss/economy.xml'],
+        rssFeeds: ['https://www.finextra.com/rss/headlines.aspx', 'https://www.yna.co.kr/rss/economy.xml'],
     },
     realestate: {
         label: '🏠 부동산',
@@ -70,7 +70,8 @@ function extractSource(link) {
         const host = new URL(link).hostname.replace(/^www\./, '');
         const map = {
             'huggingface.co': 'Hugging Face',
-            'techcrunch.com': 'TechCrunch',
+            'theverge.com': 'The Verge',
+            'finextra.com': 'Finextra',
             'blog.google': 'Google AI Blog',
             'css-tricks.com': 'CSS-Tricks',
             'smashingmagazine.com': 'Smashing Magazine',

@@ -39,11 +39,24 @@ function fallback(items) {
     return items.map((item) => ({ ...item, titleKo: item.title, summaryKo: item.summary || '' }));
 }
 
+// 가끔 JSON이 아닌 답이 와서(대체 모델로 넘어갈 때 등) 한 번 더 요청해 본다.
+async function requestJsonArray(items) {
+    let lastError;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            const parsed = extractJsonArray(await callLLM(SYSTEM_PROMPT, buildUserPrompt(items)));
+            if (Array.isArray(parsed)) return parsed;
+            lastError = new Error('LLM 응답이 JSON 배열이 아닙니다.');
+        } catch (e) {
+            lastError = e;
+        }
+    }
+    throw lastError;
+}
+
 async function summarizeBatch(items) {
     try {
-        const raw = await callLLM(SYSTEM_PROMPT, buildUserPrompt(items));
-        const parsed = extractJsonArray(raw);
-        if (!Array.isArray(parsed)) throw new Error('LLM 응답이 JSON 배열이 아닙니다.');
+        const parsed = await requestJsonArray(items);
 
         const byIndex = new Map(parsed.map((p) => [p.index, p]));
 
