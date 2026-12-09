@@ -124,7 +124,8 @@ async function executeStockTool(name, input, context) {
         case 'get_briefing': {
             const briefing = await generateInvestmentBriefing('assistant');
             emitView(context, 'briefing', briefing);
-            return briefing.markdown;
+            if (typeof context?.onView !== 'function') return briefing.markdown;
+            return `${briefing.markdown}\n\n※ 이 브리핑은 답변 아래 카드 한 장으로 그대로 표시됩니다. 결론·지수·이슈·일정을 답변에 되풀이하지 말고, 꼭 필요한 말만 한 문장으로 답하세요.`;
         }
 
         case 'get_calendar': {

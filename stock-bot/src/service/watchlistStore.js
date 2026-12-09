@@ -69,10 +69,23 @@ function removeFromWatchlist(userId, item) {
     return { ok: true, count: next.length };
 }
 
+// 브리핑용: 모든 사용자의 관심종목을 중복 없이 모은다 (디스코드 ID가 아닌 테스트용 키는 제외).
+function getAllWatchlistItems() {
+    const seen = new Map();
+    for (const [userId, list] of Object.entries(readAll().users || {})) {
+        if (!/^\d+$/.test(userId)) continue;
+        for (const item of list || []) {
+            if (!seen.has(itemKey(item))) seen.set(itemKey(item), item);
+        }
+    }
+    return [...seen.values()];
+}
+
 module.exports = {
     MAX_ITEMS,
     itemKey,
     getUserWatchlist,
+    getAllWatchlistItems,
     addToWatchlist,
     removeFromWatchlist,
 };

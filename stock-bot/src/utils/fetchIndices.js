@@ -65,7 +65,7 @@ async function fetchNaverIndex(code) {
         priceNum: price,
         changeNum: signedChange,
         changePct,
-        currency: 'KRW',
+        currency: 'POINT', // 지수는 원이 아니라 포인트라 '원'을 붙이지 않는다
     });
 }
 
@@ -177,7 +177,11 @@ const INDEX_SOURCES = {
     '^GSPC': () => fetchYahooIndex('^GSPC'),
     '^IXIC': () => fetchYahooIndex('^IXIC'),
     '^KS11': () => fetchNaverIndex('KOSPI'),
+    '^KQ11': () => fetchNaverIndex('KOSDAQ'),
     'KRW=X': () => fetchUsdKrw(),
+    '^VIX': () => fetchYahooIndex('^VIX'),
+    '^TNX': () => fetchYahooIndex('^TNX'),
+    'CL=F': () => fetchYahooIndex('CL=F'),
 };
 
 async function fetchIndexQuote(ticker) {
