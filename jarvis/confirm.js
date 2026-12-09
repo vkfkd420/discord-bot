@@ -38,6 +38,11 @@ function describe(toolName, input) {
 // 본 프로세스에만 있는 승인 대기 목록 (자비스를 재시작하면 사라져서 버튼은 만료 처리된다).
 const pending = new Map();
 
+// 디스코드 메시지는 2000자까지라 내용이 길면 잘라서 보낸다.
+function withNote(content, note) {
+    return `${content}\n${note}`.slice(0, 1900);
+}
+
 function buildButtons(id, disabled = false) {
     return new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`${BUTTON_PREFIX}ok:${id}`).setLabel('실행').setStyle(ButtonStyle.Danger).setDisabled(disabled),
@@ -57,7 +62,7 @@ async function sendConfirm(message, { tool, input, summary }) {
     });
     setTimeout(() => pending.delete(id), EXPIRE_MS).unref?.();
     await message.reply({
-        content: `🔐 **실행 전 확인이 필요해요**\n${summary}\n-# 10분 안에 눌러 주세요.`,
+        content: `🔐 **실행 전 확인이 필요해요**\n${String(summary).slice(0, 1700)}\n-# 10분 안에 눌러 주세요.`,
         components: [buildButtons(id)],
     });
 }
@@ -69,7 +74,7 @@ async function handleConfirm(interaction, modules) {
 
     if (!item || item.expiresAt < Date.now()) {
         pending.delete(id);
-        await interaction.update({ content: `${interaction.message.content}\n⌛ 만료된 요청이에요. 다시 말해 주세요.`, components: [buildButtons(id, true)] });
+        await interaction.update({ content: withNote(interaction.message.content, '⌛ 만료된 요청이에요. 다시 말해 주세요.'), components: [buildButtons(id, true)] });
         return;
     }
     if (interaction.user.id !== item.userId) {
@@ -79,12 +84,12 @@ async function handleConfirm(interaction, modules) {
     pending.delete(id);
 
     if (action === 'no') {
-        await interaction.update({ content: `${interaction.message.content}\n❎ 취소했어요.`, components: [buildButtons(id, true)] });
+        await interaction.update({ content: withNote(interaction.message.content, '❎ 취소했어요.'), components: [buildButtons(id, true)] });
         return;
     }
 
     // 실행이 길어질 수 있어 먼저 버튼을 잠근다.
-    await interaction.update({ content: `${interaction.message.content}\n⏳ 실행 중…`, components: [buildButtons(id, true)] });
+    await interaction.update({ content: withNote(interaction.message.content, '⏳ 실행 중…'), components: [buildButtons(id, true)] });
     const base = interaction.message.content;
     let result;
     try {
@@ -95,11 +100,12 @@ async function handleConfirm(interaction, modules) {
             channelId: item.channelId,
             confirmed: true,
         }));
-        result = `✅ ${result}`;
+        // 도구는 실패도 문장으로 돌려주는 경우가 많아("관심목록에 없습니다" 등) 성공 표시 대신 중립적으로 보여 준다.
+        result = `📋 결과: ${result}`;
     } catch (err) {
         result = `⚠️ 실행 실패: ${err.message}`;
     }
-    await interaction.message.edit({ content: `${base}\n${result}`.slice(0, 1900), components: [buildButtons(id, true)] });
+    await interaction.message.edit({ content: withNote(base, result), components: [buildButtons(id, true)] });
 }
 
 module.exports = { BUTTON_PREFIX, needsConfirm, describe, sendConfirm, handleConfirm };

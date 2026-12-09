@@ -40,8 +40,20 @@ function buildEmbed({ date, project, status, content }) {
         .setFooter({ text: isFinal ? '✅ 확정됨' : '✏️ 초안 · 확정 전' });
 }
 
+// 버튼 ID는 100자까지다. 예전처럼 encodeURIComponent를 쓰면 한글 한 글자가 9자가 돼서 이름이 중간에 잘리고 버튼이 깨졌다.
+// 프로젝트 이름은 그대로 넣는다 (한글도 한 글자 = 1자).
 function buttonId(index, date, project) {
-    return `${BUTTON_PREFIX}${index}:${date}:${encodeURIComponent(project || '')}`.slice(0, 100);
+    return `${BUTTON_PREFIX}${index}:${date}:${project || ''}`.slice(0, 100);
+}
+
+// 예전 형식(인코딩된 이름)으로 만든 버튼도 계속 동작하게 디코딩해 보고, 실패하면 그대로 쓴다.
+function parseButtonId(customId) {
+    const rest = customId.slice(BUTTON_PREFIX.length);
+    const [index, date] = rest.split(':', 2);
+    const raw = rest.slice(`${index}:${date}:`.length);
+    let project = raw;
+    try { project = decodeURIComponent(raw); } catch { /* 이미 일반 문자열 */ }
+    return { index: Number(index) || 0, date, project: project || null };
 }
 
 function buildPayload(items, { index = 0, date, project = null }) {
@@ -78,13 +90,15 @@ async function sendWorklogCard(message, { date, project = null }) {
 
 // ◀ ▶ 버튼 (자비스·프라이데이 interactionCreate에서 부른다)
 async function handleWorklogCard(interaction) {
-    const [index, date, project] = interaction.customId.slice(BUTTON_PREFIX.length).split(':');
-    const items = await loadWorklogs(date, decodeURIComponent(project || '') || null);
+    const { index, date, project } = parseButtonId(interaction.customId);
+    // DevLog에서 다시 읽는 데 3초가 넘을 수 있어서 먼저 응답을 미뤄 둔다 (디스코드는 3초 안에 응답이 없으면 실패 처리).
+    await interaction.deferUpdate();
+    const items = await loadWorklogs(date, project);
     if (items.length === 0) {
-        await interaction.reply({ content: '이 업무일지를 찾지 못했어요 (삭제됐을 수 있어요).', flags: MessageFlags.Ephemeral });
+        await interaction.followUp({ content: '이 업무일지를 찾지 못했어요 (삭제됐을 수 있어요).', flags: MessageFlags.Ephemeral });
         return;
     }
-    await interaction.update(buildPayload(items, { index: Number(index) || 0, date, project: decodeURIComponent(project || '') || null }));
+    await interaction.editReply(buildPayload(items, { index, date, project }));
 }
 
 module.exports = { BUTTON_PREFIX, sendWorklogCard, handleWorklogCard };

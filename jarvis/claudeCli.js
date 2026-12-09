@@ -154,6 +154,9 @@ function runCli(prompt, context, viewFile) {
             reject(new Error(`Claude CLI 호출 실패: ${String(detail).slice(0, 300)}`));
         });
 
+        // claude가 입력을 읽기 전에 바로 끝나면 쓰기 오류(EPIPE)가 나는데, 받는 곳이 없으면 자비스 전체가 꺼진다.
+        // 실패 내용은 위 'close'에서 오류로 알려 주므로 여기서는 무시한다.
+        child.stdin.on('error', () => {});
         child.stdin.end(prompt);
     });
 }
