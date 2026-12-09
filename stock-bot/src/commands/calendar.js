@@ -71,7 +71,7 @@ module.exports = {
                     page = 0;
                 }
 
-                await btn.update(reply(page));
+                await btn.update(reply(page)).catch((err) => console.error('[일정] 페이지 넘기기 실패:', err.message));
             });
 
             collector.on('end', () => {

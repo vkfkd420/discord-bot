@@ -71,7 +71,7 @@ module.exports = {
                     page = Math.min(news.length - 1, page + 1);
                 }
 
-                await buttonInteraction.update(buildNewsPayload(news, page, regionLabel));
+                await buttonInteraction.update(buildNewsPayload(news, page, regionLabel)).catch((err) => console.error('[뉴스] 페이지 넘기기 실패:', err.message));
             });
 
             collector.on('end', () => {

@@ -59,7 +59,7 @@ async function sendNews(message, { news, region }) {
         if (denyOthers(btn, message.author.id, '뉴스')) return;
         if (btn.customId === 'news_prev') page = Math.max(0, page - 1);
         else if (btn.customId === 'news_next') page = Math.min(news.length - 1, page + 1);
-        await btn.update(buildNewsPayload(news, page, regionLabel));
+        await btn.update(buildNewsPayload(news, page, regionLabel)).catch((err) => console.error('[자비스] 뉴스 넘기기 실패:', err.message));
     });
     collector.on('end', () => {
         sent.edit({ components: disableNewsControls(buildNewsControls(news, page)) }).catch(() => {});
@@ -89,7 +89,7 @@ async function sendCalendar(message, { events }) {
             importantOnly = !importantOnly;
             page = 0;
         }
-        await btn.update(build(page));
+        await btn.update(build(page)).catch((err) => console.error('[자비스] 일정 넘기기 실패:', err.message));
     });
     collector.on('end', () => {
         const totalPages = buildEventPages(filterEvents(events, importantOnly)).length;

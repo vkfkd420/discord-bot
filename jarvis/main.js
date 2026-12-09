@@ -32,6 +32,8 @@ function stopModules() {
         try { stopFns.pop()(); } catch { /* 이미 꺼졌으면 무시 */ }
     }
 }
+// 버튼·카드 처리 중 디스코드 API 오류 하나로 봇 전체가 꺼지지 않게 기록만 한다.
+process.on('unhandledRejection', (err) => console.error('[처리되지 않은 오류]', err?.stack || err));
 process.on('exit', stopModules);
 process.on('SIGINT', () => process.exit(0));
 process.on('SIGTERM', () => process.exit(0));

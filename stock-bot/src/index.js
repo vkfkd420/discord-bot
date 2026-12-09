@@ -1,5 +1,8 @@
 require('dotenv').config();
 const { Client, GatewayIntentBits, Collection, REST, Routes, MessageFlags } = require('discord.js');
+
+// 버튼·선택 메뉴 처리 중 디스코드 API 오류 하나로 봇 전체가 꺼지지 않게 기록만 한다.
+process.on('unhandledRejection', (err) => console.error('[처리되지 않은 오류]', err?.stack || err));
 const cron = require('node-cron');
 const newsCommand = require('./commands/news');
 const stockCommand = require('./commands/stock');
@@ -100,24 +103,28 @@ client.on('interactionCreate', async (interaction) => {
 
     // 종목 선택 메뉴
     if (interaction.isStringSelectMenu()) {
-        if (interaction.customId === 'stock_select') {
-            await interaction.deferUpdate();
-            const stock = JSON.parse(interaction.values[0]);
-            await sendQuoteEmbed(interaction, stock);
-            return;
-        }
+        try {
+            if (interaction.customId === 'stock_select') {
+                await interaction.deferUpdate();
+                const stock = JSON.parse(interaction.values[0]);
+                await sendQuoteEmbed(interaction, stock);
+                return;
+            }
 
-        if (interaction.customId === 'watchlist_register_select') {
-            await watchlistCommands.handleRegisterSelect(interaction);
-            return;
-        }
-        if (interaction.customId === 'watchlist_remove_select') {
-            await watchlistCommands.handleRemoveSelect(interaction);
-            return;
-        }
-        if (interaction.customId === 'why_select') {
-            await whyCommand.handleWhySelect(interaction);
-            return;
+            if (interaction.customId === 'watchlist_register_select') {
+                await watchlistCommands.handleRegisterSelect(interaction);
+                return;
+            }
+            if (interaction.customId === 'watchlist_remove_select') {
+                await watchlistCommands.handleRemoveSelect(interaction);
+                return;
+            }
+            if (interaction.customId === 'why_select') {
+                await whyCommand.handleWhySelect(interaction);
+                return;
+            }
+        } catch (err) {
+            console.error(`[선택 메뉴] ${interaction.customId} 처리 실패:`, err.message);
         }
     }
 });

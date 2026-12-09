@@ -89,11 +89,13 @@ module.exports = {
             await runWhyAnalysis(interaction, item);
         } catch (err) {
             console.error('[왜] 선택 분석 실패:', err.message);
-            await interaction.editReply({
-                content: '❌ 종목 분석 중 오류가 발생했습니다.',
-                embeds: [],
-                components: [],
-            });
+            await interaction
+                .editReply({
+                    content: '❌ 종목 분석 중 오류가 발생했습니다.',
+                    embeds: [],
+                    components: [],
+                })
+                .catch(() => {});
         }
     },
 };

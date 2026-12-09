@@ -163,15 +163,27 @@ function tvImportanceScore(tvValue, ruleImportance) {
     return Math.max(ruleImportance, mapped);
 }
 
+// ForexFactory는 자주 부르면 "Rate Limited" 페이지를 돌려준다. 이번 주 전체 일정이라
+// 마지막으로 받은 데이터를 하루 동안 대신 쓴다 (FOMC 결과 발표 시각 등이 여기서만 나옴).
+const FF_FALLBACK_MS = 24 * 60 * 60 * 1000;
+let lastForexFactory = null;
+
 async function fetchForexFactory() {
     try {
         const res = await axios.get(FF_URL, { headers: UA, timeout: 15000, validateStatus: () => true });
-        if (res.status !== 200 || !Array.isArray(res.data)) return [];
-        return res.data;
+        if (res.status === 200 && Array.isArray(res.data)) {
+            lastForexFactory = { data: res.data, at: Date.now() };
+            return res.data;
+        }
+        console.error(`[일정] ForexFactory 응답 이상 (${res.status}, 요청 제한일 수 있음)`);
     } catch (e) {
         console.error('[일정] ForexFactory 실패:', e.message);
-        return [];
     }
+    if (lastForexFactory && Date.now() - lastForexFactory.at < FF_FALLBACK_MS) {
+        console.log('[일정] ForexFactory 직전 데이터로 대신 표시');
+        return lastForexFactory.data;
+    }
+    return [];
 }
 
 async function fetchFomcMeetings() {
@@ -261,7 +273,15 @@ async function fetchCalendarEvents({ force = false } = {}) {
     const endKey = addDays(todayKey, 6);
     const events = [];
 
-    const ff = await fetchForexFactory();
+    // 소스를 하나씩 기다리면 최악의 경우 2분 가까이 걸려서 한꺼번에 부른다.
+    const earningDates = Array.from({ length: 7 }, (_, i) => addDays(todayKey, i));
+    const [ff, tv, fomc, earningsByDate] = await Promise.all([
+        fetchForexFactory(),
+        fetchTradingView(todayKey, endKey),
+        fetchFomcMeetings(),
+        Promise.all(earningDates.map((dateKey) => fetchNasdaqEarnings(dateKey))),
+    ]);
+
     for (const item of ff) {
         if (item.country !== 'USD') continue;
         const dateKey = ffDateToKstKey(item.date);
@@ -286,7 +306,6 @@ async function fetchCalendarEvents({ force = false } = {}) {
         );
     }
 
-    const tv = await fetchTradingView(todayKey, endKey);
     for (const item of tv) {
         const dateKey = tvDateToKstKey(item.date);
         if (dateKey < todayKey || dateKey > endKey) continue;
@@ -308,7 +327,6 @@ async function fetchCalendarEvents({ force = false } = {}) {
         );
     }
 
-    const fomc = await fetchFomcMeetings();
     for (const meeting of fomc) {
         const dateKey = meeting.date;
         if (dateKey < todayKey || dateKey > endKey) continue;
@@ -339,10 +357,9 @@ async function fetchCalendarEvents({ force = false } = {}) {
         );
     }
 
-    for (let i = 0; i < 7; i++) {
-        const dateKey = addDays(todayKey, i);
-        const earnings = await fetchNasdaqEarnings(dateKey);
-        for (const row of earnings) {
+    for (let i = 0; i < earningDates.length; i++) {
+        const dateKey = earningDates[i];
+        for (const row of earningsByDate[i]) {
             const meta = STATIC_RULES.earnings[row.symbol];
             events.push(
                 normalizeEvent({
@@ -358,8 +375,11 @@ async function fetchCalendarEvents({ force = false } = {}) {
     }
 
     const result = sortEvents(dedupeEvents(events));
-    cache = result;
-    cacheAt = Date.now();
+    // 모든 소스가 실패해 비었을 때 저장하면 30분 동안 "일정 없음"이 뜨므로 저장하지 않는다.
+    if (result.length > 0) {
+        cache = result;
+        cacheAt = Date.now();
+    }
     return result;
 }
 
