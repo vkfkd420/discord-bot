@@ -60,7 +60,7 @@ module.exports = {
 
 // Embed 전송 (export해서 index.js에서도 사용)
 async function sendQuoteEmbed(interaction, stock) {
-    const quote = await getQuote(stock);
+    const quote = await getQuote(stock, { withVolume: true });
 
     if (!quote) {
         return interaction.editReply(`❌ **${stock.name}** 시세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.`);

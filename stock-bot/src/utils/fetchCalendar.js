@@ -260,6 +260,10 @@ function dedupeEvents(events) {
 function sortEvents(events) {
     return events.sort((a, b) => {
         if (a.dateKey !== b.dateKey) return a.dateKey.localeCompare(b.dateKey);
+        // 같은 날은 시간순 ('종일'은 맨 앞), 같은 시간이면 중요한 일정부터.
+        const aTime = a.timeKst === '종일' ? '' : a.timeKst;
+        const bTime = b.timeKst === '종일' ? '' : b.timeKst;
+        if (aTime !== bTime) return aTime.localeCompare(bTime);
         return b.importance - a.importance;
     });
 }

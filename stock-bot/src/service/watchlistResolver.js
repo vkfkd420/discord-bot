@@ -77,6 +77,12 @@ async function resolveWatchlistStock(input) {
         return { ok: false, reason: 'not_found' };
     }
 
+    // KT·NAVER·LG처럼 이름이 영문인 국내 종목은 미국 티커보다 먼저 이름이 정확히 같은지 본다.
+    const krByName = searchStock(q);
+    if (krByName.byName) {
+        return { ok: true, item: toKrItem(krByName.stock) };
+    }
+
     if (/^[A-Za-z]{1,5}(\.[A-Za-z])?$/.test(q) && !/[가-힣]/.test(q)) {
         const item = await verifyUsTicker(q.toUpperCase());
         return item ? { ok: true, item } : { ok: false, reason: 'not_found' };

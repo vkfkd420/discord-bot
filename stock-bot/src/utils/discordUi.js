@@ -335,7 +335,7 @@ function buildIndicesEmbed(indices) {
 }
 
 function buildStockEmbed(quote) {
-    const color = quote.isUp ? COLORS.up : COLORS.down;
+    const color = quote.isFlat ? COLORS.neutral : quote.isUp ? COLORS.up : COLORS.down;
 
     // quote.change에 이미 ▲/▼가 붙어 있다 (stockSearch.getQuote)
     return new EmbedBuilder()

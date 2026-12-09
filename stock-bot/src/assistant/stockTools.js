@@ -107,7 +107,7 @@ async function executeStockTool(name, input, context) {
             if (text) return text;
             // 국내 종목은 카드에 쓸 전일 종가·거래량까지 있는 원본 시세를 쓴다 (이름·가격·등락 값은 같다).
             const quote = item.kind === 'kr'
-                ? await getQuote({ code: item.code, name: item.name, suffix: item.suffix, market: item.market })
+                ? await getQuote({ code: item.code, name: item.name, suffix: item.suffix, market: item.market }, { withVolume: true })
                 : await getWatchlistQuote(item);
             if (!quote) return `${watchlistLabel(item)} 시세를 불러오지 못했습니다.`;
             emitView(context, 'quote', { item, quote });

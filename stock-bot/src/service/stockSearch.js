@@ -90,6 +90,10 @@ async function loadCache() {
     }
 }
 
+// 선택 메뉴는 최대 25개까지 넣을 수 있다.
+const SEARCH_RESULT_LIMIT = 10;
+const NAME_ALIASES = { KT: '케이티' };
+
 function searchStock(query) {
     const q = query.trim();
 
@@ -102,26 +106,52 @@ function searchStock(query) {
         return found ? { type: 'exact', stock: found } : { type: 'none' };
     }
 
-    const exact = stockCache.filter((s) => s.name === q);
-    if (exact.length === 1) return { type: 'exact', stock: exact[0] };
-    if (exact.length > 1) return { type: 'multiple', stocks: exact.slice(0, 5) };
+    // 영문 이름 종목(NAVER, LG 등)은 대소문자 상관없이 찾는다. KT처럼 거래소 이름이 한글인 종목은 별칭으로 바꾼다.
+    const upper = (NAME_ALIASES[q.toUpperCase()] || q).toUpperCase();
+    const exact = stockCache.filter((s) => s.name.toUpperCase() === upper);
+    if (exact.length === 1) return { type: 'exact', stock: exact[0], byName: true };
+    if (exact.length > 1) return { type: 'multiple', stocks: exact.slice(0, SEARCH_RESULT_LIMIT) };
 
-    const partial = stockCache.filter((s) => s.name.includes(q));
+    const partial = stockCache.filter((s) => s.name.toUpperCase().includes(upper));
     if (partial.length === 0) return { type: 'none' };
     if (partial.length === 1) return { type: 'exact', stock: partial[0] };
-    return { type: 'multiple', stocks: partial.slice(0, 5) };
+    // 캐시 순서대로 자르면 원하는 종목이 빠질 수 있어서, 검색어로 시작하는 짧은 이름부터 보여 준다.
+    partial.sort((a, b) => {
+        const aStarts = a.name.toUpperCase().startsWith(upper) ? 0 : 1;
+        const bStarts = b.name.toUpperCase().startsWith(upper) ? 0 : 1;
+        return aStarts - bStarts || a.name.length - b.name.length;
+    });
+    return { type: 'multiple', stocks: partial.slice(0, SEARCH_RESULT_LIMIT) };
 }
 
 function parsePrice(value) {
     return Number(String(value).replace(/,/g, '')) || 0;
 }
 
-async function getQuote(stock) {
+// 거래량은 basic API에 없어서 integration API에서 읽는다 (/주가 카드에서만 쓰므로 요청할 때만 부른다).
+async function fetchVolume(code) {
     try {
-        const res = await axios.get(`${NAVER_STOCK_API}/${stock.code}/basic`, {
+        const res = await axios.get(`${NAVER_STOCK_API}/${code}/integration`, {
             headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
             timeout: 10000,
         });
+        const info = (res.data?.totalInfos || []).find((x) => x.code === 'accumulatedTradingVolume');
+        return info?.value ? `${info.value}주` : '-';
+    } catch (e) {
+        console.error(`네이버 거래량 조회 실패 [${code}]:`, e.message);
+        return '-';
+    }
+}
+
+async function getQuote(stock, { withVolume = false } = {}) {
+    try {
+        const [res, volume] = await Promise.all([
+            axios.get(`${NAVER_STOCK_API}/${stock.code}/basic`, {
+                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+                timeout: 10000,
+            }),
+            withVolume ? fetchVolume(stock.code) : '-',
+        ]);
 
         const d = res.data;
         if (!d?.closePrice) return null;
@@ -130,6 +160,7 @@ async function getQuote(stock) {
         const change = parsePrice(d.compareToPreviousClosePrice);
         const changePct = parseFloat(d.fluctuationsRatio) || 0;
         const isUp = d.compareToPreviousPrice?.name === 'RISING' || d.compareToPreviousPrice?.name === 'UPPER_LIMIT';
+        const isFlat = d.compareToPreviousPrice?.name === 'EVEN' || change === 0;
         const signedChange = isUp ? Math.abs(change) : -Math.abs(change);
         const prevClose = price - signedChange;
 
@@ -138,11 +169,12 @@ async function getQuote(stock) {
             ticker: `${stock.code}${stock.suffix}`,
             market: d.stockExchangeName || stock.market,
             price: price.toLocaleString('ko-KR') + '원',
-            change: (isUp ? '▲ ' : '▼ ') + Math.abs(change).toLocaleString('ko-KR') + '원',
+            change: (isFlat ? '- ' : isUp ? '▲ ' : '▼ ') + Math.abs(change).toLocaleString('ko-KR') + '원',
             changePct: (changePct >= 0 ? '+' : '') + changePct.toFixed(2) + '%',
             prevClose: prevClose.toLocaleString('ko-KR') + '원',
-            volume: '-',
+            volume,
             isUp,
+            isFlat,
         };
     } catch (e) {
         console.error(`네이버 시세 조회 실패 [${stock.code}]:`, e.message);
