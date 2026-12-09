@@ -64,18 +64,24 @@ npm run jarvis      # = npm run assistant
 
 ### 항상 켜 두기 (Windows)
 
-`scripts/run-jarvis.cmd`는 감시 스크립트(`scripts/run-jarvis.js`)를 실행하고, 감시 스크립트는 자비스가 꺼지면 10초 뒤 다시 띄웁니다. 감시 스크립트와 자비스는 콘솔 없이 따로 돌아서 작업이 끝나거나 Ctrl+C 신호가 와도 꺼지지 않고, 이미 감시 중이면 새로 띄우지 않습니다. 작업 스케줄러에 **로그온 시** 실행 작업(`Jarvis Discord Bot`)으로 등록해 두면 재부팅·크래시 후에도 다시 켜집니다. 로그는 `logs/jarvis.log` (10MB가 넘으면 `jarvis.old.log`로 교체).
+`scripts/run-jarvis.cmd`는 감시 스크립트(`scripts/run-jarvis.js`)를 실행하고, 감시 스크립트는 자비스가 꺼지면 10초 뒤 다시 띄웁니다. 감시 스크립트와 자비스는 콘솔 없이 따로 돌아서 작업이 끝나거나 Ctrl+C 신호가 와도 꺼지지 않고, 이미 감시 중이면 새로 띄우지 않습니다. 작업 스케줄러에 **부팅 시** 실행 작업(`Jarvis Discord Bot`)으로 등록해 두면 재부팅·크래시 후에도 윈도우 로그인 없이 다시 켜집니다. 로그는 `logs/jarvis.log` (10MB가 넘으면 `jarvis.old.log`로 교체). `run-jarvis.cmd`는 Node v26(`%APPDATA%\nvm\v26.14.0`)을 고정해서, 다른 프로젝트 때문에 `nvm use`로 버전을 바꿔도 자비스는 영향을 받지 않습니다.
+
+관리자 PowerShell에서 등록합니다. S4U 방식이라 윈도우 비밀번호를 저장하지 않고, Claude 로그인은 `~/.claude` 파일을 그대로 씁니다.
 
 ```powershell
 $cmd = "$PWD\scripts\run-jarvis.cmd"
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -Command `"& '$cmd'`""
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$trigger = New-ScheduledTaskTrigger -AtStartup
+$principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
-Register-ScheduledTask -TaskName 'Jarvis Discord Bot' -Action $action -Trigger $trigger -Settings $settings
+Register-ScheduledTask -TaskName 'Jarvis Discord Bot' -Action $action -Trigger $trigger -Principal $principal -Settings $settings
 ```
 
-- 코드 수정 후 다시 시작: `node jarvis/main.js` 프로세스만 종료하면 루프가 다시 띄웁니다. 이때 `npm run jarvis`를 따로 실행하면 두 개가 떠 있게 되니 주의하세요.
-- 완전히 끄기: node 프로세스를 감시 스크립트(`scripts/run-jarvis.js`)부터 종료 (안 그러면 자비스를 다시 띄움), 그다음 `jarvis/main.js`, `devlog/dist/main.js`. 작업 스케줄러 작업은 감시 스크립트를 띄우고 바로 끝나므로 따로 멈출 필요가 없습니다.
+부팅 시 작업으로 뜬 프로세스는 로그인 세션과 따로 돌아서 관리자 권한 없이는 종료할 수 없습니다. 대신 `logs` 폴더에 파일을 만들면 감시 스크립트가 2초 안에 처리합니다.
+
+- 코드 수정 후 다시 시작: `New-Item logs\restart.flag` → 자비스(와 DevLog 서버)를 끄고 10초 뒤 다시 띄웁니다.
+- 완전히 끄기: `New-Item logs\stop.flag` → 자비스와 감시 스크립트가 모두 꺼집니다. 다시 켜려면 `Start-ScheduledTask -TaskName 'Jarvis Discord Bot'`.
+- 자비스가 떠 있는 동안 `npm run jarvis`를 따로 실행하면 두 개가 떠 있게 되니 주의하세요.
 - PC가 절전 모드에 들어가면 그동안은 봇도 멈춥니다.
 
 ## 환경 변수
