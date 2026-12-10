@@ -106,7 +106,11 @@ function startHelperBot({ jarvisClient, allowedUserIds }) {
         }
     });
 
-    client.login(token).catch((err) => console.error(`❌ ${helperConfig.name} 로그인 실패:`, err.message));
+    // 로그인에 실패하면(부팅 직후 네트워크 미연결 등) 프로세스를 끝내 감시 스크립트가 다시 띄우게 한다.
+    client.login(token).catch((err) => {
+        console.error(`❌ ${helperConfig.name} 로그인 실패, 프로세스를 끝내고 다시 시작합니다:`, err.message);
+        process.exit(1);
+    });
     return client;
 }
 

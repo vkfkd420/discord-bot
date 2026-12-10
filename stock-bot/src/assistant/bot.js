@@ -139,7 +139,12 @@ function startAssistantBot(options = {}) {
         }
     });
 
-    client.login(token);
+    // 부팅 직후처럼 네트워크가 아직 안 잡혀 로그인에 실패하면 프로세스를 끝낸다.
+    // 그러면 감시 스크립트(run-jarvis.js)가 10초 뒤 다시 띄워서 로그인을 다시 시도한다.
+    client.login(token).catch((err) => {
+        console.error(`❌ ${label} 로그인 실패, 프로세스를 끝내고 다시 시작합니다:`, err.message);
+        process.exit(1);
+    });
     return client;
 }
 
