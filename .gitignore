@@ -3,6 +3,7 @@ node_modules/
 *.log
 .DS_Store
 stock-bot/src/data/watchlist.json
+stock-bot/src/data/autopost-state.json
 jarvis/data/
 stock-bot/src/data/krxStocks.json
 
