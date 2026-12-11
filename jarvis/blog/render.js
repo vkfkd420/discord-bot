@@ -121,6 +121,8 @@ function copyPost(btn){
     var m=document.createElement('p');m.style.cssText='margin:0 0 6px;text-align:center;color:#7c5cff;font-weight:bold';
     m.textContent='📷 사진 '+p.getAttribute('data-no')+' 붙여넣기';p.replaceWith(m);
   });
+  // 주소로 건 사진에 숨겨 둔 원본 데이터(data-src)는 빼고 복사한다 (네이버 붙여넣기 5MB 제한).
+  el.querySelectorAll('img').forEach(function(i){i.removeAttribute('data-src');i.removeAttribute('onerror');});
   el.style.position='fixed';el.style.left='-9999px';document.body.appendChild(el);
   var r=document.createRange();r.selectNodeContents(el);
   var s=window.getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();el.remove();done(btn);
