@@ -14,7 +14,7 @@ const { Client, GatewayIntentBits, Partials, EmbedBuilder, ActionRowBuilder, But
 const { parseHandoff } = require('./helper');
 const { setBlogBotUserId } = require('./helperRef');
 const { collectNews } = require('./blog/newsArchive');
-const { suggestTopics, findRelatedNews, writePost, postToText, recordPost } = require('./blog/writer');
+const { suggestTopics, findRelatedNews, writePost, postToText, recordPost, postedToday } = require('./blog/writer');
 const { buildImages } = require('./blog/images');
 const { postToHtml } = require('./blog/render');
 
@@ -332,6 +332,11 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
     // 매일 정해진 시각에 주제 후보를 올린다 (BLOG_CHANNEL_ID가 있을 때만)
     if (process.env.BLOG_CHANNEL_ID) {
         cron.schedule(DAILY_CRON, async () => {
+            // 오늘 이미 [올렸어요]를 누른 글이 있으면 묻지 않는다.
+            if (postedToday()) {
+                console.log(`[${NAME}] 오늘 이미 글을 올려서 주제 후보를 건너뜁니다.`);
+                return;
+            }
             const channel = await client.channels.fetch(process.env.BLOG_CHANNEL_ID).catch(() => null);
             if (!channel) {
                 console.error(`[${NAME}] BLOG_CHANNEL_ID 채널을 찾지 못해 오늘 주제 후보를 건너뜁니다.`);

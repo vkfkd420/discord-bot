@@ -39,6 +39,13 @@ function recordPost(entry) {
     fs.renameSync(tmp, HISTORY_FILE);
 }
 
+// 오늘(한국 시각) [올렸어요]로 기록한 글이 있는지
+function postedToday() {
+    const day = (d) => new Date(d).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' });
+    const today = day(Date.now());
+    return loadHistory().some((p) => p.at && day(p.at) === today);
+}
+
 function newsLine(n, i) {
     const day = n.publishedAt.slice(5, 10);
     return `${i + 1}. [${day} ${n.category || '경제'}·${n.region === 'kr' ? '한국' : '미국'}·${n.source}] ${n.title}`;
@@ -235,4 +242,4 @@ function postToText(post) {
     return parts.join('\n');
 }
 
-module.exports = { suggestTopics, findRelatedNews, writePost, postToText, recordPost, plain };
+module.exports = { suggestTopics, findRelatedNews, writePost, postToText, recordPost, postedToday, plain };
