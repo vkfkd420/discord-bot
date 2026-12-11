@@ -5,7 +5,7 @@
 // - 멘션: "@이디스 FOMC 금리 결정 정리해줘" → 그 주제로 초안, "@이디스 주제 추천해줘"(또는 내용 없이) → 최근 이슈 주제 후보 8개
 // - 자비스가 넘긴 요청도 받는다 (형식은 helper.js의 parseHandoff와 같음)
 // - 매일 BLOG_CRON(기본 19:00)에 BLOG_CHANNEL_ID 채널에 주제 후보를 올리고, 번호를 고르면 초안을 쓴다
-// - 초안 카드에 HTML과 사진을 첨부한다. 직접 올린 뒤 [올렸어요]를 누르면 주제를 기록해 다음 핫한 주제와 겹치지 않게 한다.
+// - 초안 카드에 HTML과 사진을 첨부한다. 네이버에 올라오면 RSS로 알아서 확인해 기록하고([올렸어요] 버튼도 가능), 다음 주제와 겹치지 않게 한다.
 const fs = require('fs');
 const path = require('path');
 const cron = require('node-cron');
@@ -14,8 +14,9 @@ const { Client, GatewayIntentBits, Partials, EmbedBuilder, ActionRowBuilder, But
 const { parseHandoff } = require('./helper');
 const { setBlogBotUserId } = require('./helperRef');
 const { collectNews } = require('./blog/newsArchive');
-const { suggestTopics, findRelatedNews, writePost, postToText, recordPost, postedToday } = require('./blog/writer');
+const { suggestTopics, findRelatedNews, writePost, postToText, recordPost, postedToday, loadHistory } = require('./blog/writer');
 const { buildImages } = require('./blog/images');
+const { fetchBlogPosts, similarity } = require('./blog/naverRss');
 const { postToHtml } = require('./blog/render');
 
 const NAME = '이디스';
@@ -97,7 +98,7 @@ function draftPayload(id, draft, images) {
             { name: '근거 뉴스', value: `${post.sources.length}건`, inline: true },
             { name: '분량', value: `${text.length.toLocaleString()}자`, inline: true },
         )
-        .setFooter({ text: 'blog-draft.html을 브라우저로 열어 [본문 복사] → 네이버에 붙여넣기. 올린 뒤 [올렸어요]를 눌러 주세요' });
+        .setFooter({ text: 'blog-draft.html을 브라우저로 열어 [본문 복사] → 네이버에 붙여넣기. 올리면 이디스가 알아서 확인해요' });
     const missing = images.filter((i) => !i.png);
     if (missing.length) {
         embed.addFields({ name: '🎨 직접 넣을 그림·사진', value: `${missing.map((i) => `사진 ${i.no}: ${i.missing}`).join('\n')}`.slice(0, 900) + '\n👉 그림을 그려 이 카드에 **답장으로 첨부**해 주세요. 사진을 넣은 HTML을 다시 보내 드려요.' });
@@ -322,6 +323,34 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
         }
     });
 
+    // 네이버 블로그(NAVER_BLOG_ID) RSS를 매일 주제 후보를 보내기 직전에 보고, 새로 올라온 글을 기록한다 ([올렸어요]를 안 눌러도 된다).
+    // 초안 제목과 비슷하면 그 초안 카드를 "올림 확인"으로 바꾼다.
+    const checkBlog = async () => {
+        const blogId = process.env.NAVER_BLOG_ID;
+        if (!blogId) return;
+        try {
+            const recorded = new Set(loadHistory().map((p) => p.link).filter(Boolean));
+            const since = Date.now() - 2 * 24 * 3600 * 1000;
+            const fresh = (await fetchBlogPosts(blogId)).filter((p) => !recorded.has(p.link) && Date.parse(p.at) >= since);
+            for (const p of fresh.reverse()) {
+                const drafts = Object.entries(loadDrafts());
+                const best = drafts
+                    .map(([id, d]) => ({ id, d, score: Math.max(similarity(d.post.title, p.title), similarity(d.post.topic, p.title)) }))
+                    .sort((a, b) => b.score - a.score)[0];
+                const matched = best && best.score >= 0.35 ? best : null;
+                recordPost({ topic: matched ? matched.d.post.topic : p.title, title: p.title, link: p.link, at: p.at });
+                console.log(`[${NAME}] 네이버에 올라온 글 확인: ${p.title}${matched ? ' (초안과 연결)' : ''}`);
+                if (!matched) continue;
+                saveDraft(matched.id, null);
+                const channel = await client.channels.fetch(matched.d.channelId).catch(() => null);
+                const card = matched.d.messageId && channel ? await channel.messages.fetch(matched.d.messageId).catch(() => null) : null;
+                if (card) await card.edit({ content: `✅ 네이버에 올라온 걸 확인했어요: ${p.link}`, components: [buttons(matched.id, true)] }).catch(() => {});
+            }
+        } catch (err) {
+            console.error(`[${NAME}] 네이버 블로그 확인 실패:`, err.message);
+        }
+    };
+
     // 뉴스를 1시간마다 모아 7일치를 쌓는다 (켜질 때도 한 번).
     const collect = () => collectNews()
         .then((n) => n && console.log(`[${NAME}] 뉴스 ${n}건 보관`))
@@ -332,7 +361,8 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
     // 매일 정해진 시각에 주제 후보를 올린다 (BLOG_CHANNEL_ID가 있을 때만)
     if (process.env.BLOG_CHANNEL_ID) {
         cron.schedule(DAILY_CRON, async () => {
-            // 오늘 이미 [올렸어요]를 누른 글이 있으면 묻지 않는다.
+            // 오늘 이미 올린 글이 있으면 묻지 않는다 (네이버 RSS로 확인하거나 [올렸어요]를 누른 경우).
+            await checkBlog();
             if (postedToday()) {
                 console.log(`[${NAME}] 오늘 이미 글을 올려서 주제 후보를 건너뜁니다.`);
                 return;

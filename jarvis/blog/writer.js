@@ -32,7 +32,7 @@ function loadHistory() {
 }
 
 function recordPost(entry) {
-    const list = [...loadHistory(), { ...entry, at: new Date().toISOString() }].slice(-50);
+    const list = [...loadHistory(), { at: new Date().toISOString(), ...entry }].slice(-50);
     fs.mkdirSync(path.dirname(HISTORY_FILE), { recursive: true });
     const tmp = `${HISTORY_FILE}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(list, null, 2));
@@ -242,4 +242,4 @@ function postToText(post) {
     return parts.join('\n');
 }
 
-module.exports = { suggestTopics, findRelatedNews, writePost, postToText, recordPost, postedToday, plain };
+module.exports = { suggestTopics, findRelatedNews, writePost, postToText, recordPost, postedToday, loadHistory, plain };
