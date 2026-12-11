@@ -263,9 +263,21 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
         if (!requester || !allowedUserIds.includes(requester)) return;
         await message.react('✅').catch(() => {});
         // 주제를 주면 바로 쓰고, 없거나 "추천/핫한 주제"면 후보를 보여 준다.
+        // 다른 채널(일반 채널, 자비스가 넘긴 요청 등)에서 부르면 블로그 채널(BLOG_CHANNEL_ID)에 올리고 거기로 안내한다.
         const topic = parseTopic(text);
-        if (topic) await createDraft(message.channel, { topic, requester, replyTo: message });
-        else await sendSuggestions(message.channel, { requester, replyTo: message });
+        let channel = message.channel;
+        let replyTo = message;
+        const blogChannelId = process.env.BLOG_CHANNEL_ID;
+        if (blogChannelId && message.channel.id !== blogChannelId) {
+            const blogChannel = await client.channels.fetch(blogChannelId).catch(() => null);
+            if (blogChannel) {
+                channel = blogChannel;
+                replyTo = null;
+                await message.reply(`📝 <#${blogChannelId}> 채널에 올릴게요.`).catch(() => {});
+            }
+        }
+        if (topic) await createDraft(channel, { topic, requester, replyTo });
+        else await sendSuggestions(channel, { requester, replyTo });
     });
 
     client.on('interactionCreate', async (interaction) => {
