@@ -24,7 +24,7 @@ const { saveDigest } = require('../stock-bot/src/service/devIssueStore');
 const { sendBriefingToChannel } = require('../stock-bot/src/service/briefingDelivery');
 const { sendConfirm } = require('./confirm');
 const { sendWorklogCard } = require('./worklogCard');
-const { getHelperUserId } = require('./helperRef');
+const { getHelperUserId, getBlogBotUserId } = require('./helperRef');
 const helperConfig = require('./helper.config');
 
 // 한 답변에 카드가 너무 많이 붙지 않게 한다.
@@ -104,10 +104,11 @@ async function sendDevIssues(message, { issues, updatedAt }) {
 }
 
 // 보조봇을 멘션해서 일을 넘긴다. 형식은 helper.js의 parseHandoff와 맞춘다.
-async function sendHandoff(message, { task }) {
-    const helperId = getHelperUserId();
+async function sendHandoff(message, { task, target }) {
+    // target: 'blog'면 이디스, 없으면 보조봇(프라이데이)
+    const helperId = target === 'blog' ? getBlogBotUserId() : getHelperUserId();
     if (!helperId) {
-        return message.reply(`⚠️ ${helperConfig.name} 연결이 아직 안 돼서 넘기지 못했어요.`);
+        return message.reply(`⚠️ ${target === 'blog' ? '이디스' : helperConfig.name} 연결이 아직 안 돼서 넘기지 못했어요.`);
     }
     return message.reply({
         content: `<@${helperId}> 📨 <@${message.author.id}>님 요청

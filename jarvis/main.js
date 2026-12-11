@@ -12,6 +12,7 @@ const { startScheduleRunner } = require('./scheduleRunner');
 const confirm = require('./confirm');
 const worklogCard = require('./worklogCard');
 const { startHelperBot } = require('./helper');
+const { startBlogBot } = require('./blogBot');
 
 // 자비스(Claude 구독 비서)를 실행한다 (주식봇 stock-bot/src/index.js와 별개).
 // 개인 구독을 쓰므로 허용한 사용자만 응답하게 한다.
@@ -68,6 +69,8 @@ async function main() {
 
     // 자비스가 일을 넘기는 보조봇 (FRIDAY_DISCORD_TOKEN이 있을 때만, helper.config.js)
     startHelperBot({ jarvisClient: client, allowedUserIds });
+    // 네이버 블로그 글쓰기 봇 (EDITH_DISCORD_TOKEN이 있을 때만, blogBot.js)
+    startBlogBot({ jarvisClient: client, allowedUserIds });
 
     // 대화로 등록한 예약 작업(modules/schedule.js)을 실행한다. 예약 모듈을 끈 경우에는 돌리지 않는다.
     if (modules.some((m) => m.name === 'schedule')) {

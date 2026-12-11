@@ -86,6 +86,7 @@ function buildArgs(context, viewFile) {
         '--no-session-persistence',
     ];
     if (MODEL) args.push('--model', MODEL);
+    if (context.noTools) return args; // 글쓰기처럼 도구 없이 글만 받는 호출 (runClaudeText)
     args.push('--mcp-config', buildJarvisMcpConfig(context, viewFile));
     if (MCP_CONFIG) args.push(MCP_CONFIG);
     args.push('--allowedTools', 'mcp__jarvis-tools', ...ALLOWED_TOOLS);
@@ -130,7 +131,7 @@ function runCli(prompt, context, viewFile) {
         const timer = setTimeout(() => {
             child.kill();
             reject(new Error('Claude CLI 응답 시간이 초과됐어요.'));
-        }, TIMEOUT_MS);
+        }, context.timeoutMs || TIMEOUT_MS);
 
         child.stdout.on('data', (d) => { stdout += d; });
         child.stderr.on('data', (d) => { stderr += d; });
@@ -185,4 +186,9 @@ async function runCliAgent(userText, context = {}, history = []) {
     };
 }
 
-module.exports = { runCliAgent, SYSTEM_PROMPT };
+// 도구 없이 글만 받는다 (블로그 글쓰기 등). 응답 문자열을 돌려준다.
+function runClaudeText(prompt, systemPrompt, { timeoutMs } = {}) {
+    return runCli(prompt, { systemPrompt, noTools: true, timeoutMs }, null);
+}
+
+module.exports = { runCliAgent, runClaudeText, SYSTEM_PROMPT };

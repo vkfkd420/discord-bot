@@ -1,0 +1,238 @@
+// 블로그 글쓰기: 최근 7일 주식·경제 뉴스에서 가장 핫한 주제를 고르고(또는 사용자가 준 주제로), 네이버 블로그 글을 쓴다.
+// Claude 구독(claude -p, 도구 없음)을 쓴다.
+const fs = require('fs');
+const path = require('path');
+const { runClaudeText } = require('../claudeCli');
+const { recentNews } = require('./newsArchive');
+
+const HISTORY_FILE = path.join(__dirname, '..', 'data', 'blog-posts.json');
+const MAX_TOPIC_NEWS = 500; // 주제 고를 때 넘기는 기사 제목 수 (최신순)
+const MAX_RELATED = 15; // 글쓸 때 근거로 넘기는 기사 수
+const TIMEOUT_MS = 5 * 60 * 1000;
+const DISCLAIMER = '※ 이 글은 공개된 뉴스를 바탕으로 정리한 것으로, 투자 권유가 아니며 투자 판단의 책임은 본인에게 있습니다.';
+
+function extractJson(text) {
+    const match = String(text).match(/\{[\s\S]*\}/);
+    if (!match) return null;
+    try {
+        return JSON.parse(match[0]);
+    } catch {
+        return null;
+    }
+}
+
+// 최근에 쓴 주제 (같은 주제를 연달아 쓰지 않게)
+function loadHistory() {
+    try {
+        const list = JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8'));
+        return Array.isArray(list) ? list : [];
+    } catch {
+        return [];
+    }
+}
+
+function recordPost(entry) {
+    const list = [...loadHistory(), { ...entry, at: new Date().toISOString() }].slice(-50);
+    fs.mkdirSync(path.dirname(HISTORY_FILE), { recursive: true });
+    const tmp = `${HISTORY_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(list, null, 2));
+    fs.renameSync(tmp, HISTORY_FILE);
+}
+
+function newsLine(n, i) {
+    const day = n.publishedAt.slice(5, 10);
+    return `${i + 1}. [${day} ${n.category || '경제'}·${n.region === 'kr' ? '한국' : '미국'}·${n.source}] ${n.title}`;
+}
+
+const SUGGEST_DAYS = 3; // 주제 후보는 최근 3일 이슈에서
+const SUGGEST_COUNT = 8;
+const CATEGORIES = ['경제', '부동산', 'IT·테크', '연예', '스포츠', '사회', '생활·건강'];
+
+const SUGGEST_PROMPT = `당신은 네이버 블로그 편집자입니다. 최근 ${SUGGEST_DAYS}일 뉴스 제목 목록에서 블로그 글로 쓰기 좋은 주제 후보 ${SUGGEST_COUNT}개를 고릅니다.
+
+기준:
+- 여러 매체에 걸쳐 반복해서 다뤄진, 지금 사람들이 많이 궁금해할 이슈를 고릅니다 (한 번 나온 단신은 피함).
+- 한 편의 글로 정리할 수 있는 크기로 잡습니다 (너무 넓은 "증시 동향"·"연예계 소식"은 피함).
+- 분야가 골고루 섞이게 합니다. 분야는 ${CATEGORIES.join(', ')} 중 하나. 경제·부동산은 2~3개, 나머지 분야에서 1개씩 정도.
+- 정치 공방·사건사고·특정인 비방처럼 논란이 큰 주제는 피합니다.
+- "최근에 쓴 주제"와 겹치지 않게 합니다.
+- 인기순(가장 핫한 것부터)으로 정렬합니다.
+
+JSON만 출력합니다: {"topics": [{"topic": "주제 (20자 이내)", "category": "분야", "reason": "왜 지금 핫한지 한 문장 (30자 이내)", "newsIds": [관련 기사 번호들, 최대 ${MAX_RELATED}개]}]}`;
+
+// 최근 이슈에서 주제 후보를 고른다. [{ topic, category, reason, related: [기사] }]
+async function suggestTopics() {
+    const news = recentNews(SUGGEST_DAYS).slice(0, MAX_TOPIC_NEWS);
+    if (news.length < 10) throw new Error(`모인 뉴스가 ${news.length}건뿐이라 주제를 고를 수 없어요. 뉴스가 더 쌓인 뒤 다시 시도해 주세요.`);
+    const recentTopics = loadHistory().slice(-10).map((p) => p.topic);
+    const prompt = [
+        `최근에 쓴 주제: ${recentTopics.length ? recentTopics.join(', ') : '(없음)'}`,
+        '',
+        '뉴스 목록:',
+        ...news.map(newsLine),
+    ].join('\n');
+    const data = extractJson(await runClaudeText(prompt, SUGGEST_PROMPT, { timeoutMs: TIMEOUT_MS }));
+    const topics = (Array.isArray(data?.topics) ? data.topics : [])
+        .filter((t) => t?.topic)
+        .slice(0, SUGGEST_COUNT)
+        .map((t) => ({
+            topic: String(t.topic).trim(),
+            category: CATEGORIES.includes(t.category) ? t.category : '경제',
+            reason: String(t.reason || '').trim(),
+            related: (Array.isArray(t.newsIds) ? t.newsIds : []).map((id) => news[Number(id) - 1]).filter(Boolean).slice(0, MAX_RELATED),
+        }));
+    if (!topics.length) throw new Error('AI가 주제 후보를 고르지 못했어요.');
+    return topics;
+}
+
+// 사용자가 준 주제와 관련된 기사를 보관함에서 찾는다 (단어가 제목에 많이 겹치는 순).
+function findRelatedNews(topic) {
+    const words = topic.toLowerCase().split(/[\s,·/]+/).filter((w) => w.length >= 2);
+    if (!words.length) return [];
+    return recentNews()
+        .map((n) => ({ n, score: words.filter((w) => n.title.toLowerCase().includes(w)).length }))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, MAX_RELATED)
+        .map((x) => x.n);
+}
+
+// 차트로 그릴 수 있는 종목·지수 (Yahoo 심볼). 개별 종목은 "005930.KS"(코스피)·"035720.KQ"(코스닥)·"NVDA"처럼 쓴다.
+const CHART_SYMBOLS = '^KS11(코스피) ^KQ11(코스닥) ^GSPC(S&P500) ^IXIC(나스닥) ^DJI(다우) KRW=X(원/달러 환율) ^TNX(미국 10년물 금리) CL=F(WTI 유가) GC=F(금)';
+
+// 참고 블로그들의 공통 구성: 짧은 문단, 인용구 소제목, 빨간 글씨·형광펜 강조, 질문 문장, 비교 표, 사진+설명, 뉴스 링크, 개인 의견 마무리.
+const WRITE_PROMPT = `당신은 요즘 이슈를 쉽게 정리해 주는 인기 네이버 블로그의 블로거입니다. 읽기 쉽고 눈에 잘 들어오게 씁니다.
+
+글쓰기 규칙:
+- 독자는 이 이슈가 궁금한 일반인입니다. 어려운 용어는 한 번 쉽게 풀어서 설명합니다.
+- 문단은 1~3문장으로 짧게 끊습니다. 한 text 블록이 한 문단입니다.
+- 흐름: 짧은 도입(왜 지금 이 이슈인가) → 무슨 일이 있었나 → 왜 중요한가/왜 화제인가 → 앞으로 볼 포인트 → 내 생각(개인 의견 한두 문단) → 마무리 인사.
+- 말투는 "~입니다/~해요"를 섞은 친근한 존댓말. 이모지는 마무리에만 한두 개.
+- 숫자·날짜·이름·발언은 "근거 뉴스"에 있는 것만 씁니다. 지어내지 않습니다.
+- 과장된 낚시성 표현, 특정인 비방, 확인되지 않은 소문은 쓰지 않습니다.
+- 본문 분량은 공백 포함 1800~2800자.
+- 아래 "분야별 규칙"을 따릅니다.
+
+강조 표시 (text·question·table 안에서):
+- **굵게**  /  [[red:빨간 글씨]] (핵심 수치·결론)  /  [[hl:노란 형광펜]] (꼭 기억할 문장)
+- 한 문단에 강조는 1~2개까지만.
+
+사진 블록 (3~5개, 글 흐름 중간중간에 배치):
+- chart: 실제 시세 차트를 그립니다 (분야별 규칙에서 허용할 때만). symbol은 다음 중에서 고르거나 개별 종목 Yahoo 심볼: ${CHART_SYMBOLS}. range는 "1mo"|"3mo"|"6mo"|"1y".
+- numbers: 핵심 수치 요약 카드. 근거 뉴스에 나온 수치만 2~4개.
+- illustration: 블로그 캐릭터가 등장하는 상황 그림(사용자가 ChatGPT로 그림). prompt는 한국어로 캐릭터의 행동·표정·소품·배경을 구체적으로 한두 문장 묘사 (캐릭터 생김새는 쓰지 않음). 차트·주가 화면이 나오면 방향과 색을 반드시 명시 (예: "오른쪽 아래로 뚝 떨어지는 파란 하락 차트", "오른쪽 위로 치솟는 빨간 상승 차트"; 한국은 상승 빨강·하락 파랑). 글 앞부분에 1개, 필요하면 중간에 1개 더 (최대 2개).
+
+JSON만 출력합니다:
+{"title": "블로그 제목 (40자 이내, 핵심 키워드 포함, 궁금증을 주는 형태)",
+ "thumbnail": ["썸네일 첫 줄 (12자 이내)", "둘째 줄 (12자 이내)"],
+ "blocks": [
+   {"type": "text", "text": "문단"},
+   {"type": "heading", "text": "인용구 모양 소제목"},
+   {"type": "question", "text": "독자가 궁금해할 질문 한 문장 (빨간 기울임으로 표시됨)"},
+   {"type": "table", "headers": ["구분", "내용"], "rows": [["...", "..."]]},
+   {"type": "chart", "symbol": "^KS11", "label": "코스피", "range": "3mo", "caption": "사진 설명"},
+   {"type": "numbers", "title": "카드 제목", "items": [{"label": "항목", "value": "수치", "note": "짧은 설명(선택)"}], "caption": "사진 설명"},
+   {"type": "illustration", "prompt": "장면 묘사", "caption": "사진 설명"},
+   {"type": "news", "index": 1}
+ ],
+ "tags": ["태그", "...최대 10개, # 없이"]}
+
+- news 블록은 근거 뉴스 번호로 1~2개, 관련 내용 바로 다음에 둡니다 (링크 카드로 표시됨).
+- heading은 3~5개.`;
+
+const BLOCK_TYPES = new Set(['text', 'heading', 'question', 'table', 'chart', 'numbers', 'illustration', 'news']);
+
+// AI가 준 블록을 정리한다 (모르는 형식·빈 내용은 버림).
+function cleanBlocks(blocks, related) {
+    return (Array.isArray(blocks) ? blocks : []).flatMap((b) => {
+        if (!b || !BLOCK_TYPES.has(b.type)) return [];
+        if (['text', 'heading', 'question'].includes(b.type)) {
+            const text = String(b.text || '').trim();
+            return text ? [{ type: b.type, text }] : [];
+        }
+        if (b.type === 'table') {
+            const headers = (Array.isArray(b.headers) ? b.headers : []).map(String);
+            const rows = (Array.isArray(b.rows) ? b.rows : []).filter(Array.isArray).map((r) => r.map(String));
+            return headers.length && rows.length ? [{ type: 'table', headers, rows }] : [];
+        }
+        if (b.type === 'news') {
+            const n = related[Number(b.index) - 1];
+            return n?.link ? [{ type: 'news', title: n.title, link: n.link, source: n.source }] : [];
+        }
+        if (b.type === 'chart' && b.symbol) {
+            return [{ type: 'chart', symbol: String(b.symbol), label: String(b.label || b.symbol), range: ['1mo', '3mo', '6mo', '1y'].includes(b.range) ? b.range : '3mo', caption: String(b.caption || '') }];
+        }
+        if (b.type === 'numbers' && Array.isArray(b.items) && b.items.length) {
+            return [{ type: 'numbers', title: String(b.title || ''), items: b.items.slice(0, 4).map((i) => ({ label: String(i.label || ''), value: String(i.value || ''), note: String(i.note || '') })), caption: String(b.caption || '') }];
+        }
+        if (b.type === 'illustration' && b.prompt) {
+            return [{ type: 'illustration', prompt: String(b.prompt), caption: String(b.caption || '') }];
+        }
+        return [];
+    });
+}
+
+const MONEY_CATEGORIES = new Set(['경제', '부동산']);
+
+// 분야별 규칙 (경제·부동산은 투자 관련 주의와 시세 차트, 나머지는 차트 없이)
+function categoryRules(category) {
+    if (MONEY_CATEGORIES.has(category)) {
+        return `분야별 규칙 (${category}):
+- 독자는 투자·재테크에 관심 있는 일반인입니다.
+- 특정 종목·매물을 사라/팔라고 권하지 않습니다.
+- chart 블록을 1~2개 씁니다 (관련 지수·종목·환율·금리).`;
+    }
+    return `분야별 규칙 (${category}):
+- chart 블록은 쓰지 않습니다. 사진은 illustration과 numbers(근거 뉴스에 수치가 있을 때만)로 구성합니다.
+- 이 분야 독자가 좋아할 친근한 말투로 씁니다. 사실과 의견을 구분합니다.`;
+}
+
+const GENERAL_DISCLAIMER = '※ 이 글은 공개된 뉴스를 바탕으로 정리한 것입니다.';
+
+// 글 쓰기. { topic, category, title, thumbnail, blocks, tags, sources, disclaimer }
+async function writePost(topic, related = [], category = '경제') {
+    const evidence = related.length
+        ? related.map((n, i) => `${newsLine(n, i)}${n.summary ? `\n   ${n.summary.replace(/\s+/g, ' ').slice(0, 200)}` : ''}`).join('\n')
+        : '(관련 뉴스를 찾지 못했습니다. 일반적인 개념 설명 위주로 쓰고 구체적인 수치는 쓰지 마세요. numbers·news 블록은 쓰지 마세요.)';
+    const prompt = `분야: ${category}\n주제: ${topic}\n\n근거 뉴스:\n${evidence}`;
+    const data = extractJson(await runClaudeText(prompt, `${WRITE_PROMPT}\n\n${categoryRules(category)}`, { timeoutMs: TIMEOUT_MS }));
+    const isMoney = MONEY_CATEGORIES.has(category);
+    const blocks = cleanBlocks(data?.blocks, related).filter((b) => isMoney || b.type !== 'chart');
+    if (!data?.title || !blocks.some((b) => b.type === 'text')) throw new Error('AI가 글을 제대로 만들지 못했어요. 다시 시도해 주세요.');
+    const title = String(data.title).trim().slice(0, 100);
+    const thumbnail = (Array.isArray(data.thumbnail) ? data.thumbnail : []).map((s) => String(s).trim()).filter(Boolean).slice(0, 2);
+    return {
+        topic,
+        category,
+        title,
+        thumbnail: thumbnail.length ? thumbnail : [title.slice(0, 14)],
+        blocks,
+        tags: (Array.isArray(data.tags) ? data.tags : []).map((t) => String(t).replace(/^#/, '').trim()).filter(Boolean).slice(0, 10),
+        sources: related.map((n) => ({ title: n.title, link: n.link, source: n.source })),
+        disclaimer: isMoney ? DISCLAIMER : GENERAL_DISCLAIMER,
+    };
+}
+
+// 강조 표시를 뺀 글자 (미리보기용)
+function plain(text) {
+    return String(text).replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[\[(?:red|hl):(.+?)\]\]/g, '$1');
+}
+
+// 디스코드 미리보기용 일반 텍스트. 사진 자리는 📷 표시로 남긴다.
+function postToText(post) {
+    const parts = [post.title, ''];
+    let photo = 1; // 1번은 썸네일
+    for (const b of post.blocks) {
+        if (b.type === 'text') parts.push(plain(b.text), '');
+        else if (b.type === 'heading') parts.push(`❝ ${plain(b.text)}`, '');
+        else if (b.type === 'question') parts.push(`❓ ${plain(b.text)}`, '');
+        else if (b.type === 'table') parts.push([b.headers, ...b.rows].map((r) => `| ${r.map(plain).join(' | ')} |`).join('\n'), '');
+        else if (b.type === 'news') parts.push(`🔗 ${b.title} (${b.source})`, '');
+        else parts.push(`📷 사진 ${++photo}: ${b.caption || b.label || b.title || ''}`, '');
+    }
+    parts.push(post.disclaimer);
+    if (post.tags.length) parts.push('', post.tags.map((t) => `#${t}`).join(' '));
+    return parts.join('\n');
+}
+
+module.exports = { suggestTopics, findRelatedNews, writePost, postToText, recordPost, plain };

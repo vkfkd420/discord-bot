@@ -1,0 +1,141 @@
+// 블로그 초안을 HTML 파일로 만든다. 브라우저로 열어 [본문 복사] → 네이버 편집기에 붙여넣기.
+// 서식은 붙여넣기에서 살아남도록 인라인 스타일만 쓴다. 사진은 파일에 직접 넣고(data URI), 같은 번호의 PNG도 따로 첨부한다.
+const RED = '#e03131';
+const HL = '#fff3a3';
+
+function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// **굵게**, [[red:…]], [[hl:…]] → 인라인 스타일
+function inline(text) {
+    return esc(text)
+        .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+        .replace(/\[\[red:(.+?)\]\]/g, `<span style="color:${RED};font-weight:bold">$1</span>`)
+        .replace(/\[\[hl:(.+?)\]\]/g, `<span style="background-color:${HL};font-weight:bold">$1</span>`);
+}
+
+const P = 'margin:0 0 22px;font-size:16px;line-height:1.9;color:#333';
+
+function imageHtml(img) {
+    if (!img) return '';
+    if (img.gptPrompt) {
+        return `<p style="${P};border:2px dashed #7c5cff;padding:14px;color:#7c5cff;text-align:center">🎨 그림 ${img.no} 자리${img.caption ? `<br><span style="font-size:13px">(${esc(img.caption)})</span>` : ''}</p>`;
+    }
+    if (!img.png) {
+        return `<p style="${P};border:2px dashed ${RED};padding:14px;color:${RED}">📷 사진 ${img.no} 자리 — ${esc(img.missing || img.caption)}</p>`;
+    }
+    // 네이버는 붙여넣은 본문 속 데이터 사진(data:)은 올리지 않는다. 디스코드에 올린 사진 주소(img.url)가 있으면 그 주소로 걸어
+    // [본문 복사] 한 번에 사진까지 들어가게 하고, 없으면 "사진 N 붙여넣기" 표시로 바꾼다 (copyPost).
+    // 주소가 만료돼 안 보이면 data 사진으로 바꿔 보여 준다. [사진 N] 복사는 항상 data 사진을 쓴다.
+    const data = `data:${img.mime || 'image/png'};base64,${img.png.toString('base64')}`;
+    const src = img.url || data;
+    return `<p class="${img.url ? 'photo-url' : 'photo'}" data-no="${img.no}" style="margin:0 0 6px;text-align:center"><img id="img${img.no}" src="${esc(src)}" data-src="${data}" onerror="this.onerror=null;this.parentNode.className='photo';this.src=this.dataset.src" alt="${esc(img.caption)}" style="max-width:100%"></p>
+<p style="margin:0 0 26px;text-align:center;font-size:13px;color:#999">${esc(img.caption)}</p>`;
+}
+
+function blockHtml(b, imagesByNo) {
+    switch (b.type) {
+    case 'text':
+        return `<p style="${P}">${inline(b.text)}</p>`;
+    case 'heading':
+        return `<p style="margin:40px 0 6px;font-size:30px;color:#bbb;line-height:1">❝</p>
+<p style="margin:0 0 26px;padding-bottom:12px;border-bottom:1px solid #999;font-size:20px;font-weight:bold;color:#222">${inline(b.text)}</p>`;
+    case 'question':
+        return `<p style="${P};color:${RED};font-style:italic;font-weight:bold">${inline(b.text)}</p>`;
+    case 'table': {
+        const th = b.headers.map((h) => `<td style="border:1px solid #ccc;padding:10px;background:#eaf7e3;font-weight:bold;text-align:center">${inline(h)}</td>`).join('');
+        const rows = b.rows.map((r) => `<tr>${r.map((c) => `<td style="border:1px solid #ccc;padding:10px;text-align:center">${inline(c)}</td>`).join('')}</tr>`).join('');
+        return `<table style="width:100%;border-collapse:collapse;margin:0 0 26px;font-size:15px"><tr>${th}</tr>${rows}</table>`;
+    }
+    case 'news':
+        return `<p style="${P};border:1px solid #ddd;border-radius:8px;padding:14px 16px;background:#fafafa">🔗 <a href="${esc(b.link)}" style="color:#1c7ed6;font-weight:bold;text-decoration:none">${esc(b.title)}</a><br><span style="font-size:13px;color:#999">${esc(b.source)}</span></p>`;
+    default:
+        return imageHtml(imagesByNo.get(b.imageNo));
+    }
+}
+
+// 본문 HTML (네이버에 붙여 넣을 부분)
+function articleHtml(post, images) {
+    const byNo = new Map(images.map((i) => [i.no, i]));
+    const parts = [imageHtml(byNo.get(1))];
+    for (const b of post.blocks) parts.push(blockHtml(b, byNo));
+    if (post.sources.length) {
+        const links = post.sources.slice(0, 5).map((s) => `<a href="${esc(s.link)}" style="color:#1c7ed6">${esc(s.title)}</a> (${esc(s.source)})`).join('<br>');
+        parts.push(`<p style="margin:30px 0 14px;font-size:13px;line-height:1.8;color:#888">참고 기사<br>${links}</p>`);
+    }
+    parts.push(`<p style="margin:0 0 22px;font-size:13px;color:#888">${esc(post.disclaimer)}</p>`);
+    if (post.tags.length) parts.push(`<p style="margin:0;font-size:14px;color:#1c7ed6">${post.tags.map((t) => `#${esc(t)}`).join(' ')}</p>`);
+    return parts.join('\n');
+}
+
+// 본문 밖(복사되지 않는 곳)에 ChatGPT 그림 요청문을 모아 둔다.
+function gptPromptsHtml(images) {
+    const list = images.filter((i) => i.gptPrompt);
+    if (!list.length) return '';
+    const items = list.map((i) => `<div style="margin-top:12px">
+  <b>🎨 그림 ${i.no}</b> <button onclick="copyText(document.getElementById('gpt${i.no}').innerText,this)">요청문 복사</button>
+  <pre id="gpt${i.no}" style="white-space:pre-wrap;background:#f8f7ff;border:1px solid #ddd;padding:10px;margin:6px 0 0;font-family:inherit;font-size:14px">${esc(i.gptPrompt)}</pre>
+</div>`).join('');
+    return `<div style="max-width:760px;margin:24px auto 0;background:#fff;padding:20px 28px;border:2px solid #7c5cff">
+  <b style="color:#7c5cff">ChatGPT로 그릴 그림</b> <span style="color:#868e96;font-size:13px">요청문을 ChatGPT에 붙여 넣어 그린 뒤, 디스코드 초안 카드에 답장으로 첨부해 주세요. 그림을 넣은 HTML을 다시 보내 드려요. (이 상자는 본문 복사에 포함되지 않아요)</span>
+  ${items}
+</div>`;
+}
+
+// 위쪽 고정 막대의 [사진 N] 버튼: 누르면 그 사진이 클립보드에 복사돼 네이버에 Ctrl+V로 붙여 넣을 수 있다.
+function photoButtonsHtml(images) {
+    const list = images.filter((i) => i.png);
+    if (!list.length) return '';
+    return `<div style="margin-top:8px">사진 복사: ${list.map((i) => `<button onclick="copyImage(${i.no},this)" style="margin-left:4px;background:#7c5cff;color:#fff;border:0;padding:4px 10px;cursor:pointer">사진 ${i.no}</button>`).join('')}
+  <span style="margin-left:10px;color:#adb5bd">사진이 빠졌거나 "📷 사진 N" 표시가 있으면 그 자리에 Ctrl+V</span></div>`;
+}
+
+function postToHtml(post, images) {
+    return `<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>${esc(post.title)}</title></head>
+<body style="margin:0;background:#f1f3f5;font-family:'Malgun Gothic',sans-serif">
+<div style="position:sticky;top:0;background:#212529;color:#fff;padding:12px 20px;font-size:14px;z-index:1">
+  <b>제목</b>: <span id="title">${esc(post.title)}</span>
+  <button onclick="copyText(document.getElementById('title').innerText,this)" style="margin-left:8px">제목 복사</button>
+  <button onclick="copyPost(this)" style="margin-left:8px;background:#03c75a;color:#fff;border:0;padding:6px 14px;font-weight:bold;cursor:pointer">본문 복사</button>
+  <span style="margin-left:10px;color:#adb5bd">네이버 편집기 본문에 붙여넣기(Ctrl+V)</span>
+  ${photoButtonsHtml(images)}
+</div>
+<div style="max-width:760px;margin:24px auto 0;background:#fff;padding:20px 28px;border:2px solid #03c75a">
+  <div style="font-size:13px;color:#03c75a;font-weight:bold">제목 — 네이버 제목 칸에 붙여 넣어 주세요</div>
+  <div style="margin-top:8px;font-size:24px;font-weight:bold;color:#222">${esc(post.title)}</div>
+  <button onclick="copyText(document.getElementById('title').innerText,this)" style="margin-top:10px;background:#03c75a;color:#fff;border:0;padding:6px 14px;font-weight:bold;cursor:pointer">제목 복사</button>
+</div>
+${gptPromptsHtml(images)}
+<div id="post" style="max-width:760px;margin:24px auto;background:#fff;padding:40px 48px">
+${articleHtml(post, images)}
+</div>
+<script>
+function done(btn){var t=btn.innerText;btn.innerText='복사됨 ✓';setTimeout(function(){btn.innerText=t},1500)}
+function copyText(text,btn){navigator.clipboard.writeText(text).then(function(){done(btn)})}
+function copyPost(btn){
+  // 사진은 붙여넣기로 올라가지 않으니 "사진 N 붙여넣기" 표시로 바꾼 사본을 복사한다.
+  var el=document.getElementById('post').cloneNode(true);
+  el.querySelectorAll('.photo').forEach(function(p){
+    var m=document.createElement('p');m.style.cssText='margin:0 0 6px;text-align:center;color:#7c5cff;font-weight:bold';
+    m.textContent='📷 사진 '+p.getAttribute('data-no')+' 붙여넣기';p.replaceWith(m);
+  });
+  el.style.position='fixed';el.style.left='-9999px';document.body.appendChild(el);
+  var r=document.createRange();r.selectNodeContents(el);
+  var s=window.getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();el.remove();done(btn);
+}
+function copyImage(no,btn){
+  // 클립보드는 PNG만 받으므로 webp·jpg 그림도 캔버스로 PNG로 바꿔서 복사한다.
+  var img=new Image();img.src=document.getElementById('img'+no).dataset.src;
+  new Promise(function(ok,fail){img.onload=ok;img.onerror=function(){fail(new Error('사진을 읽지 못했어요'))}})
+    .then(function(){var c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;
+      c.getContext('2d').drawImage(img,0,0);return new Promise(function(ok){c.toBlob(ok,'image/png')})})
+    .then(function(b){return navigator.clipboard.write([new ClipboardItem({'image/png':b})])})
+    .then(function(){done(btn)}).catch(function(e){alert('사진을 복사하지 못했어요: '+e.message+'\\n아래 본문의 사진에서 오른쪽 클릭 → 이미지 복사로 복사해 주세요.')});
+}
+</script>
+</body></html>`;
+}
+
+module.exports = { postToHtml };
