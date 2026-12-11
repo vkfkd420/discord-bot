@@ -97,6 +97,7 @@ function draftPayload(id, draft, images) {
             { name: '주제', value: `${post.topic}${reason ? `\n${reason}` : ''}`.slice(0, 1024), inline: false },
             { name: '근거 뉴스', value: `${post.sources.length}건`, inline: true },
             { name: '분량', value: `${text.length.toLocaleString()}자`, inline: true },
+            { name: '글 유형', value: post.style || '정리형', inline: true },
         )
         .setFooter({ text: 'blog-draft.html을 브라우저로 열어 [본문 복사] → 네이버에 붙여넣기. 올리면 이디스가 알아서 확인해요' });
     const missing = images.filter((i) => !i.png);
@@ -385,7 +386,7 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
                 await createDraft(interaction.channel, { topic: draft.post.topic, category: draft.post.category, reason: draft.reason, requester: interaction.user.id });
             } else if (action === 'done') {
                 // 직접 올린 글의 주제를 기록해 두고, 다음 핫한 주제를 고를 때 겹치지 않게 한다.
-                recordPost({ topic: draft.post.topic, title: draft.post.title });
+                recordPost({ topic: draft.post.topic, title: draft.post.title, style: draft.post.style });
                 saveDraft(id, null);
                 await interaction.update({ content: '✅ 블로그에 올린 초안이에요.', components: [buttons(id, true)] });
             }
@@ -409,7 +410,7 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
                     .map(([id, d]) => ({ id, d, score: Math.max(similarity(d.post.title, p.title), similarity(d.post.topic, p.title)) }))
                     .sort((a, b) => b.score - a.score)[0];
                 const matched = best && best.score >= 0.35 ? best : null;
-                recordPost({ topic: matched ? matched.d.post.topic : p.title, title: p.title, link: p.link, at: p.at });
+                recordPost({ topic: matched ? matched.d.post.topic : p.title, title: p.title, style: matched?.d.post.style, link: p.link, at: p.at });
                 console.log(`[${NAME}] 네이버에 올라온 글 확인: ${p.title}${matched ? ' (초안과 연결)' : ''}`);
                 if (!matched) continue;
                 saveDraft(matched.id, null);

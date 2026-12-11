@@ -113,7 +113,7 @@ const WRITE_PROMPT = `당신은 요즘 이슈를 쉽게 정리해 주는 인기 
 글쓰기 규칙:
 - 독자는 이 이슈가 궁금한 일반인입니다. 어려운 용어는 한 번 쉽게 풀어서 설명합니다.
 - 문단은 1~3문장으로 짧게 끊습니다. 한 text 블록이 한 문단입니다.
-- 흐름: 짧은 도입(왜 지금 이 이슈인가) → 무슨 일이 있었나 → 왜 중요한가/왜 화제인가 → 앞으로 볼 포인트 → 내 생각(개인 의견 한두 문단) → 마무리 인사.
+- 흐름: 아래 "글 유형" 중 주제에 가장 잘 맞는 하나를 골라 그 흐름대로 씁니다. 어떤 유형이든 짧은 도입으로 시작하고, 내 생각(개인 의견 한두 문단) → 마무리 인사로 끝냅니다.
 - 말투는 "~입니다/~해요"를 섞은 친근한 존댓말. 이모지는 마무리에만 한두 개.
 - 숫자·날짜·이름·발언은 "근거 뉴스"에 있는 것만 씁니다. 지어내지 않습니다.
 - 과장된 낚시성 표현, 특정인 비방, 확인되지 않은 소문은 쓰지 않습니다.
@@ -130,7 +130,8 @@ const WRITE_PROMPT = `당신은 요즘 이슈를 쉽게 정리해 주는 인기 
 - illustration: 블로그 캐릭터가 등장하는 상황 그림(사용자가 ChatGPT로 그림). prompt는 한국어로 캐릭터의 행동·표정·소품·배경을 구체적으로 한두 문장 묘사 (캐릭터 생김새는 쓰지 않음). 차트·주가 화면이 나오면 방향과 색을 반드시 명시 (예: "오른쪽 아래로 뚝 떨어지는 파란 하락 차트", "오른쪽 위로 치솟는 빨간 상승 차트"; 한국은 상승 빨강·하락 파랑). 글 앞부분에 1개, 필요하면 중간에 1개 더 (최대 2개).
 
 JSON만 출력합니다:
-{"title": "블로그 제목 (40자 이내, 핵심 키워드 포함, 궁금증을 주는 형태)",
+{"style": "고른 글 유형 이름 (정리형|Q&A형|비교형|타임라인형|체크리스트형)",
+ "title": "블로그 제목 (40자 이내, 핵심 키워드 포함, 궁금증을 주는 형태)",
  "thumbnail": ["썸네일 첫 줄 (12자 이내)", "둘째 줄 (12자 이내)"],
  "blocks": [
    {"type": "text", "text": "문단"},
@@ -196,13 +197,29 @@ function categoryRules(category) {
 
 const GENERAL_DISCLAIMER = '※ 이 글은 공개된 뉴스를 바탕으로 정리한 것입니다.';
 
+// 글 유형: 같은 틀이 반복되지 않게 주제에 맞는 유형을 AI가 고른다 (디자인은 같고 흐름·블록 구성만 다르다).
+const STYLES = {
+    '정리형': '무슨 일이 있었나 → 왜 중요한가/왜 화제인가 → 앞으로 볼 포인트. 큰 이슈를 차근차근 정리할 때.',
+    'Q&A형': '독자가 궁금해할 질문 4~6개를 heading(또는 question)으로 하나씩 던지고 바로 아래에 짧게 답한다. 헷갈리는 제도·용어·논란을 풀 때.',
+    '비교형': 'table 블록을 중심으로 전후·A와 B·예상과 실제를 비교하고, 항목별로 차이를 풀어 쓴다. 표는 1~2개. 비교할 대상이 분명할 때.',
+    '타임라인형': '날짜·시간 순서로 "언제 무슨 일이 있었나"를 소제목마다 정리하고, 마지막에 지금 상황과 다음 일정을 정리한다. 며칠에 걸쳐 전개된 사건일 때.',
+    '체크리스트형': '"이것만은 꼭" 같은 실천 항목 4~6개를 번호와 굵은 글씨로 정리하고, 항목마다 이유를 짧게 단다. 대처법·생활 정보·준비할 것이 있을 때.',
+};
+
+function styleRules(recent) {
+    const list = Object.entries(STYLES).map(([k, v]) => `- ${k}: ${v}`).join('\n');
+    const avoid = recent.length ? `\n최근 올린 글의 유형: ${recent.join(', ')}. 주제에 잘 맞는다면 이것과 다른 유형을 우선 고릅니다.` : '';
+    return `글 유형 (하나를 골라 style에 적기):\n${list}${avoid}`;
+}
+
 // 글 쓰기. { topic, category, title, thumbnail, blocks, tags, sources, disclaimer }
 async function writePost(topic, related = [], category = '경제') {
     const evidence = related.length
         ? related.map((n, i) => `${newsLine(n, i)}${n.summary ? `\n   ${n.summary.replace(/\s+/g, ' ').slice(0, 200)}` : ''}`).join('\n')
         : '(관련 뉴스를 찾지 못했습니다. 일반적인 개념 설명 위주로 쓰고 구체적인 수치는 쓰지 마세요. numbers·news 블록은 쓰지 마세요.)';
     const prompt = `분야: ${category}\n주제: ${topic}\n\n근거 뉴스:\n${evidence}`;
-    const data = extractJson(await runClaudeText(prompt, `${WRITE_PROMPT}\n\n${categoryRules(category)}`, { timeoutMs: TIMEOUT_MS }));
+    const recentStyles = loadHistory().map((p) => p.style).filter(Boolean).slice(-3);
+    const data = extractJson(await runClaudeText(prompt, `${WRITE_PROMPT}\n\n${styleRules(recentStyles)}\n\n${categoryRules(category)}`, { timeoutMs: TIMEOUT_MS }));
     const isMoney = MONEY_CATEGORIES.has(category);
     const blocks = cleanBlocks(data?.blocks, related).filter((b) => isMoney || b.type !== 'chart');
     if (!data?.title || !blocks.some((b) => b.type === 'text')) throw new Error('AI가 글을 제대로 만들지 못했어요. 다시 시도해 주세요.');
@@ -211,6 +228,7 @@ async function writePost(topic, related = [], category = '경제') {
     return {
         topic,
         category,
+        style: STYLES[data.style] ? data.style : '정리형',
         title,
         thumbnail: thumbnail.length ? thumbnail : [title.slice(0, 14)],
         blocks,
