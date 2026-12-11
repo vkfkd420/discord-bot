@@ -125,12 +125,12 @@ function suggestionRows(sid, count, disabled = false) {
     return rows;
 }
 
-// 날짜별 스레드: 블로그 채널에는 그날 첫 후보 카드만 남기고, 나머지(다시 추천·초안·그림 답장)는 "12월 11일 블로그" 스레드에 올린다.
+// 날짜별 스레드: 블로그 채널에는 그날 첫 후보 카드만 남기고, 나머지(다시 추천·초안·그림 답장)는 "📝 오늘의 블로그 · 12월 11일" 스레드(주식·이슈 스레드와 같은 형식)에 올린다.
 const THREADS_FILE = path.join(__dirname, 'data', 'blog-threads.json');
 const todayKey = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }); // 2026-12-11
 const threadName = () => {
     const [, m, d] = todayKey().split('-').map(Number);
-    return `${m}월 ${d}일 블로그`;
+    return `📝 오늘의 블로그 · ${m}월 ${d}일`;
 };
 
 // 오늘 스레드가 있으면 돌려준다 (없으면 null). 스레드는 일반 채널에서만 만든다.
