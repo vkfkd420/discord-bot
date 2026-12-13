@@ -17,6 +17,7 @@ const { collectNews } = require('./blog/newsArchive');
 const { suggestTopics, findRelatedNews, writePost, postToText, recordPost, postedToday, loadHistory } = require('./blog/writer');
 const { buildImages } = require('./blog/images');
 const { fetchBlogPosts, similarity } = require('./blog/naverRss');
+const { findOrCreateDailyThread } = require('../stock-bot/src/service/dailyThread');
 const { postToHtml } = require('./blog/render');
 
 const NAME = '이디스';
@@ -125,47 +126,22 @@ function suggestionRows(sid, count, disabled = false) {
     return rows;
 }
 
-// 날짜별 스레드: 블로그 채널에는 그날 첫 후보 카드만 남기고, 나머지(다시 추천·초안·그림 답장)는 "📝 오늘의 블로그 · 12월 11일" 스레드(주식·이슈 스레드와 같은 형식)에 올린다.
-const THREADS_FILE = path.join(__dirname, 'data', 'blog-threads.json');
-const todayKey = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }); // 2026-12-11
-const threadName = () => {
-    const [, m, d] = todayKey().split('-').map(Number);
-    return `📝 오늘의 블로그 · ${m}월 ${d}일`;
-};
+// 날짜별 스레드: 주식·이슈와 같은 구조. 블로그 채널에는 "📝 오늘의 블로그 · 12월 14일" 안내 메시지만 남고,
+// 후보 카드·초안·그림 답장은 모두 그 스레드에 올린다. 지난 날짜 스레드는 새 스레드를 만들 때 정리된다.
+const BLOG_THREAD_PREFIX = '📝 오늘의 블로그 · ';
 
-// 오늘 스레드가 있으면 돌려준다 (없으면 null). 스레드는 일반 채널에서만 만든다.
-async function todayThread(channel) {
-    if (!channel || channel.isThread?.() || !channel.threads) return null;
-    const id = loadStore(THREADS_FILE)[`${channel.id}:${todayKey()}`];
-    if (!id) return null;
-    return channel.threads.fetch(id).catch(() => null);
-}
-
-function rememberThread(channel, thread) {
-    saveStore(THREADS_FILE, `${channel.id}:${todayKey()}`, thread.id);
-}
-
-// 오늘 스레드를 찾거나 새로 만든다. 스레드를 못 만드는 곳이면 그 채널 그대로.
+// 오늘 스레드를 찾거나 새로 만든다. 이미 스레드이거나 스레드를 못 만드는 곳이면 그 채널 그대로.
 async function threadFor(channel) {
     if (!channel || channel.isThread?.() || !channel.threads) return channel;
-    const found = await todayThread(channel);
-    if (found) return found;
-    try {
-        const thread = await channel.threads.create({ name: threadName(), autoArchiveDuration: 1440 });
-        rememberThread(channel, thread);
-        return thread;
-    } catch (err) {
-        console.error(`[${NAME}] 스레드를 만들지 못해 채널에 올립니다:`, err.message);
-        return channel;
-    }
+    return (await findOrCreateDailyThread(channel, { prefix: BLOG_THREAD_PREFIX, reason: '블로그 초안' })) || channel;
 }
 
 // 최근 이슈에서 주제 후보를 골라 번호 버튼과 함께 보여 준다. 고르면 그 주제로 초안을 쓴다.
-// 일반 채널이면 오늘 스레드가 있을 땐 그 안에, 없으면 채널에 카드를 올리고 그 카드에 오늘 스레드를 연다.
+// 일반 채널에서 부르면 오늘 스레드 안에 올린다.
 async function sendSuggestions(channel, { requester, replyTo = null }) {
-    const existing = await todayThread(channel);
-    if (existing) {
-        channel = existing;
+    const target = await threadFor(channel);
+    if (target !== channel) {
+        channel = target;
         replyTo = null;
     }
     const working = await (replyTo ? replyTo.reply('🔎 요즘 이슈에서 블로그 주제를 고르는 중이에요…') : channel.send('🔎 오늘의 블로그 주제 후보를 고르는 중이에요…'));
@@ -180,13 +156,8 @@ async function sendSuggestions(channel, { requester, replyTo = null }) {
             .setTitle('📋 블로그 주제 후보 (최근 3일 이슈)')
             .setDescription(lines.join('\n').slice(0, 4000))
             .setFooter({ text: '번호를 누르면 그 주제로 초안을 써요' });
-        const card = await channel.send({ content: `<@${requester}>`, embeds: [embed], components: suggestionRows(sid, topics.length), allowedMentions: { users: [requester] } });
+        await channel.send({ content: `<@${requester}>`, embeds: [embed], components: suggestionRows(sid, topics.length), allowedMentions: { users: [requester] } });
         await working.delete().catch(() => {});
-        if (!channel.isThread?.() && channel.threads) {
-            const thread = await card.startThread({ name: threadName(), autoArchiveDuration: 1440 })
-                .catch((err) => console.error(`[${NAME}] 스레드를 만들지 못함:`, err.message));
-            if (thread) rememberThread(channel, thread);
-        }
     } catch (err) {
         console.error(`[${NAME}] 주제 추천 실패:`, err.message);
         await working.edit(`⚠️ 주제 후보를 고르지 못했어요: ${err.message}`.slice(0, 1900)).catch(() => {});
@@ -276,13 +247,6 @@ async function createDraft(channel, { topic, category = '경제', related = null
     }
 }
 
-// 후보 카드 버튼을 누른 곳: 채널에 있는 카드면 그 카드에 달린 스레드(스레드 ID = 카드 메시지 ID), 아니면 누른 곳 그대로.
-async function cardChannel(interaction) {
-    const ch = interaction.channel;
-    if (ch.isThread?.() || !ch.threads) return ch;
-    return (await ch.threads.fetch(interaction.message.id).catch(() => null)) || ch;
-}
-
 function startBlogBot({ jarvisClient, allowedUserIds }) {
     const token = process.env.EDITH_DISCORD_TOKEN;
     if (!token) return null;
@@ -357,12 +321,12 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
                 saveStore(SUGGEST_FILE, id, null);
                 if (action === 'resuggest') {
                     await interaction.update({ content: '🔁 새 후보를 고르는 중이에요.', components: suggestionRows(id, suggestion.topics.length, true) });
-                    await sendSuggestions(await cardChannel(interaction), { requester: interaction.user.id });
+                    await sendSuggestions(interaction.channel, { requester: interaction.user.id });
                     return;
                 }
                 const chosen = suggestion.topics[Number(index)];
                 await interaction.update({ content: `👉 ${Number(index) + 1}번 "${chosen.topic}"을(를) 골랐어요.`, components: suggestionRows(id, suggestion.topics.length, true) });
-                await createDraft(await cardChannel(interaction), {
+                await createDraft(interaction.channel, {
                     topic: chosen.topic, category: chosen.category, related: chosen.related,
                     reason: `${chosen.category} · ${chosen.reason}`, requester: interaction.user.id,
                 });
