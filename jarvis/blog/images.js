@@ -59,7 +59,8 @@ function fmt(n) {
     return n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
 }
 
-// 시세 차트 (960x600). Yahoo 일봉 종가로 선 그래프를 그린다. 데이터를 못 받으면 null.
+// 시세 차트 (960x620): 손그림 노트형. 모눈 공책 위에 마커로 그린 듯한 곡선, 꼭대기 손글씨 메모, 지금 값 동그라미, 등락률 도장 스티커.
+// Yahoo 일봉 종가를 쓴다. 데이터를 못 받으면 null. 한국식: 오르면 빨강, 내리면 파랑.
 async function chartPng({ symbol, label, range }) {
     const res = await axios.get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`, {
         params: { range, interval: '1d' }, headers: UA, timeout: 15000,
@@ -69,38 +70,65 @@ async function chartPng({ symbol, label, range }) {
     const pts = (r?.timestamp || []).map((t, i) => ({ t: t * 1000, v: closes[i] })).filter((p) => p.v != null);
     if (pts.length < 5) return null;
 
-    const W = 960; const H = 600; const L = 90; const R = 40; const T = 120; const B = 70;
+    const W = 960; const H = 620; const L = 80; const R = 80; const T = 190; const B = 90;
     const vs = pts.map((p) => p.v);
-    const min = Math.min(...vs); const max = Math.max(...vs); const pad = (max - min) * 0.08 || 1;
+    const min = Math.min(...vs); const max = Math.max(...vs); const pad = (max - min) * 0.12 || 1;
     const lo = min - pad; const hi = max + pad;
     const x = (i) => L + (i / (pts.length - 1)) * (W - L - R);
     const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
     const first = vs[0]; const last = vs[vs.length - 1];
     const pct = ((last - first) / first) * 100;
-    const color = pct >= 0 ? UP : DOWN;
-    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
-    const area = `${line} L${x(pts.length - 1).toFixed(1)},${H - B} L${L},${H - B} Z`;
-    const grid = [0, 1, 2, 3].map((k) => {
-        const v = lo + ((hi - lo) * k) / 3;
-        return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e9ecef"/><text x="${L - 10}" y="${y(v) + 6}" text-anchor="end" font-family="${FONT}" font-size="18" fill="#868e96">${fmt(v)}</text>`;
-    }).join('');
+    const up = pct >= 0;
+    const color = up ? '#f03e3e' : '#228be6';
+    const soft = up ? '#ffe3e3' : '#d0ebff';
+    // 손으로 그린 느낌: 점을 살짝 흔들어 두 겹(굵고 연한 선 + 가는 선)으로 그린다
+    const amp = pts.length > 80 ? 0.8 : 2.2; // 점이 많으면(6개월·1년) 덜 흔든다
+    const wobble = (k) => pts.map((p, i) => [x(i), y(p.v) + Math.sin(i * 1.7 + k) * amp]);
+    const grid = Array.from({ length: Math.ceil(W / 32) }, (_, i) => `<line x1="${i * 32}" y1="0" x2="${i * 32}" y2="${H}" stroke="#e7f0fb"/>`).join('')
+        + Array.from({ length: Math.ceil(H / 32) }, (_, i) => `<line x1="0" y1="${i * 32}" x2="${W}" y2="${i * 32}" stroke="#e7f0fb"/>`).join('');
     const day = (t) => new Date(t).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' });
-    const ticks = [0, Math.floor((pts.length - 1) / 2), pts.length - 1].map((i) =>
-        `<text x="${x(i)}" y="${H - B + 34}" text-anchor="${i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle'}" font-family="${FONT}" font-size="18" fill="#868e96">${day(pts[i].t)}</text>`).join('');
     const rangeName = { '1mo': '1개월', '3mo': '3개월', '6mo': '6개월', '1y': '1년' }[range] || range;
+    const em = (t) => [...String(t)].reduce((w, ch) => w + (/[가-힣]/.test(ch) ? 1 : 0.6), 0);
+
+    // 꼭대기 메모: 오른쪽에 자리가 없으면 왼쪽에 쓴다
+    const im = vs.indexOf(max); const mx = x(im); const my = y(max);
+    const peak = `여기가 꼭대기! ${fmt(max)}`; const peakW = em(peak) * 22;
+    const left = mx + 90 + peakW > W - 20;
+    const d = left ? -1 : 1;
+    const peakNote = `<path d="M${mx + d * 70} ${my - 10} Q${mx + d * 40} ${my - 40} ${mx + d * 12} ${my - 12}" fill="none" stroke="#495057" stroke-width="3" stroke-linecap="round"/>
+  <path d="M${mx + d * 12} ${my - 12} l${d * 14} -2 M${mx + d * 12} ${my - 12} l${d * 2} -14" stroke="#495057" stroke-width="3" stroke-linecap="round"/>
+  <text x="${mx + d * 78}" y="${my - 4}" text-anchor="${left ? 'end' : 'start'}" font-family="${FONT}" font-size="22" font-weight="bold" fill="#495057">${esc(peak)}</text>`;
+    // 지금 값: 동그라미 + 아래(자리가 없으면 위)에 "지금 …"
+    const ex = x(pts.length - 1); const ey = y(last);
+    const nowY = ey + 52 > H - 50 ? ey - 34 : ey + 52;
+    const showPeak = im < pts.length - 3; // 꼭대기가 곧 지금이면 메모는 생략
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
-  <rect width="${W}" height="${H}" fill="#fff"/>
-  <text x="${L - 50}" y="58" font-family="${FONT}" font-size="34" font-weight="bold" fill="#212529">${esc(label)} <tspan font-size="22" font-weight="normal" fill="#868e96">최근 ${rangeName}</tspan></text>
-  <text x="${W - R}" y="58" text-anchor="end" font-family="${FONT}" font-size="34" font-weight="bold" fill="${color}">${fmt(last)}</text>
-  <text x="${W - R}" y="92" text-anchor="end" font-family="${FONT}" font-size="22" fill="${color}">${pct >= 0 ? '▲' : '▼'} ${Math.abs(pct).toFixed(2)}% (기간 중)</text>
-  ${grid}
-  <path d="${area}" fill="${color}" opacity="0.08"/>
-  <path d="${line}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linejoin="round"/>
-  <circle cx="${x(pts.length - 1)}" cy="${y(last)}" r="7" fill="${color}"/>
-  ${ticks}
-  <text x="${W - R}" y="${H - 8}" text-anchor="end" font-family="${FONT}" font-size="14" fill="#adb5bd">일별 종가 기준 · 데이터: Yahoo Finance</text>
+  <rect width="${W}" height="${H}" fill="#fffdf7"/>${grid}
+  <rect x="70" y="58" width="${em(label) * 38 + 24}" height="30" fill="#ffe066" opacity="0.8" transform="rotate(-1 100 70)"/>
+  <text x="80" y="84" font-family="${FONT}" font-size="38" font-weight="bold" fill="#343a40">${esc(label)}</text>
+  <text x="80" y="128" font-family="${FONT}" font-size="22" fill="#868e96">최근 ${rangeName}, 이렇게 움직였어요</text>
+  <g transform="rotate(8 ${W - 150} 95)"><circle cx="${W - 150}" cy="95" r="68" fill="${soft}" stroke="${color}" stroke-width="4" stroke-dasharray="2 9" stroke-linecap="round"/>
+  <text x="${W - 150}" y="88" text-anchor="middle" font-family="${FONT}" font-size="20" fill="${color}">${rangeName}간</text>
+  <text x="${W - 150}" y="122" text-anchor="middle" font-family="${FONT}" font-size="32" font-weight="bold" fill="${color}">${up ? '▲' : '▼'} ${Math.abs(pct).toFixed(1)}%</text></g>
+  <path d="${smoothPath(wobble(0))}" fill="none" stroke="${color}" stroke-width="9" stroke-linecap="round" opacity="0.22"/>
+  <path d="${smoothPath(wobble(2))}" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round"/>
+  ${showPeak ? peakNote : ''}
+  <circle cx="${ex}" cy="${ey}" r="20" fill="none" stroke="#f59f00" stroke-width="4" stroke-dasharray="3 6" stroke-linecap="round"/>
+  <text x="${ex - 30}" y="${nowY}" text-anchor="end" font-family="${FONT}" font-size="22" font-weight="bold" fill="#e67700">지금 ${fmt(last)}</text>
+  <text x="${L}" y="${H - 34}" font-family="${FONT}" font-size="19" fill="#adb5bd">${day(pts[0].t)}</text>
+  <text x="${W - R}" y="${H - 34}" text-anchor="end" font-family="${FONT}" font-size="19" fill="#adb5bd">${day(pts[pts.length - 1].t)}</text>
+  <text x="${W - R}" y="${H - 10}" text-anchor="end" font-family="${FONT}" font-size="14" fill="#ced4da">일별 종가 기준 · 데이터: Yahoo Finance</text>
 </svg>`;
     return toPng(svg);
+}
+
+// 점들을 지나는 부드러운 곡선 (Catmull-Rom → 베지어)
+function smoothPath(P) {
+    return P.map((p, i) => {
+        if (!i) return `M${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+        const a = P[i - 2] || P[i - 1]; const b = P[i - 1]; const c = p; const d = P[i + 1] || p;
+        return `C${(b[0] + (c[0] - a[0]) / 6).toFixed(1)},${(b[1] + (c[1] - a[1]) / 6).toFixed(1)} ${(c[0] - (d[0] - b[0]) / 6).toFixed(1)},${(c[1] - (d[1] - b[1]) / 6).toFixed(1)} ${c[0].toFixed(1)},${c[1].toFixed(1)}`;
+    }).join(' ');
 }
 
 // 핵심 수치 카드 (960 x 높이 가변). 디자인 5가지 중 글에 어울리는 것을 이디스가 고른다 (numbers 블록의 design).
