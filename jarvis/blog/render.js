@@ -3,6 +3,7 @@
 const { gptPromptAll } = require('./images');
 const RED = '#e03131';
 const HL = '#fff3a3';
+const TABLE_COLORS = ['#e03131', '#1c7ed6', '#2f9e44', '#f08c00']; // 표 머리 칸 글자색 (비교 대상마다 다르게)
 
 function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -45,8 +46,11 @@ function blockHtml(b, imagesByNo) {
     case 'question':
         return `<p style="${P};color:${RED};font-style:italic;font-weight:bold">${inline(b.text)}</p>`;
     case 'table': {
-        const th = b.headers.map((h) => `<td style="border:1px solid #ccc;padding:10px;background:#eaf7e3;font-weight:bold;text-align:center">${inline(h)}</td>`).join('');
-        const rows = b.rows.map((r) => `<tr>${r.map((c) => `<td style="border:1px solid #ccc;padding:10px;text-align:center">${inline(c)}</td>`).join('')}</tr>`).join('');
+        // 한 줄 카드형: 세로선 없이 줄마다 둥근 회색 막대. 줄 사이 틈은 흰 테두리로 만든다 (네이버가 둥근 모서리를 지워도 틈은 남게).
+        const align = (i) => (i ? 'center' : 'left');
+        const th = b.headers.map((h, i) => `<td style="padding:4px 14px;font-size:13px;font-weight:bold;color:${i ? TABLE_COLORS[(i - 1) % TABLE_COLORS.length] : '#999'};text-align:${align(i)}">${inline(h)}</td>`).join('');
+        const last = b.headers.length - 1;
+        const rows = b.rows.map((r) => `<tr>${r.map((c, i) => `<td style="background:#f6f7f9;padding:14px;border-top:8px solid #fff;text-align:${align(i)};${i ? 'color:#333' : 'font-weight:bold;color:#555'}${i === 0 ? ';border-radius:12px 0 0 12px' : i === last ? ';border-radius:0 12px 12px 0' : ''}">${inline(c)}</td>`).join('')}</tr>`).join('');
         return `<table style="width:100%;border-collapse:collapse;margin:0 0 26px;font-size:15px"><tr>${th}</tr>${rows}</table>`;
     }
     case 'news':

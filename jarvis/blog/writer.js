@@ -147,7 +147,8 @@ JSON만 출력합니다:
  "tags": ["태그", "...최대 10개, # 없이"]}
 
 - news 블록은 근거 뉴스 번호로 1~2개, 관련 내용 바로 다음에 둡니다 (링크 카드로 표시됨).
-- heading은 3~5개.`;
+- heading은 3~5개.
+- table의 headers는 첫 칸("구분" 등)을 빼고 칸마다 그 대상에 어울리는 이모지 하나를 앞에 붙입니다 (예: ["구분", "✈️ 항공주", "🛢️ 정유주"], ["구분", "📅 작년", "📈 올해"]).`;
 
 const BLOCK_TYPES = new Set(['text', 'heading', 'question', 'table', 'chart', 'numbers', 'illustration', 'news']);
 
