@@ -7,6 +7,7 @@
 // - 매일 BLOG_CRON(기본 19:00)에 BLOG_CHANNEL_ID 채널에 주제 후보를 올리고, 번호를 고르면 초안을 쓴다
 // - 초안 카드에 HTML과 사진을 첨부한다. 네이버에 올라오면 RSS로 알아서 확인해 기록하고([올렸어요] 버튼도 가능), 다음 주제와 겹치지 않게 한다.
 const fs = require('fs');
+const http = require('http');
 const path = require('path');
 const cron = require('node-cron');
 const axios = require('axios');
@@ -62,8 +63,15 @@ function parseTopic(text) {
     return t;
 }
 
+// [초안 열기]: 자비스가 이 컴퓨터에서 띄우는 초안 화면 주소 (BLOG_PREVIEW_PORT, 기본 3939). 이 컴퓨터에서만 열린다.
+const PREVIEW_DIR = path.join(__dirname, 'data', 'blog-html');
+const PREVIEW_PORT = Number(process.env.BLOG_PREVIEW_PORT) || 3939;
+const previewUrl = (id) => `http://127.0.0.1:${PREVIEW_PORT}/blog/${id}`;
+const openButton = (id) => new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('초안 열기').setURL(previewUrl(id));
+
 function buttons(id, disabled = false) {
     return new ActionRowBuilder().addComponents(
+        openButton(id),
         new ButtonBuilder().setCustomId(`${BUTTON_PREFIX}done:${id}`).setLabel('올렸어요').setStyle(ButtonStyle.Success).setDisabled(disabled),
         new ButtonBuilder().setCustomId(`${BUTTON_PREFIX}redo:${id}`).setLabel('다시 쓰기').setStyle(ButtonStyle.Secondary).setDisabled(disabled),
         new ButtonBuilder().setCustomId(`${BUTTON_PREFIX}cancel:${id}`).setLabel('취소').setStyle(ButtonStyle.Secondary).setDisabled(disabled),
@@ -74,10 +82,17 @@ const photoFiles = (images) => images.filter((i) => i.png).map((i) => new Attach
 
 // 사진을 먼저 올린 메시지에, 그 사진들의 디스코드 주소로 사진을 건 HTML을 덧붙인다.
 // 네이버는 붙여넣은 본문 속 인터넷 주소 사진은 가져가므로 [본문 복사] 한 번에 사진까지 들어간다 (주소는 하루쯤 뒤 만료).
-async function attachHtml(sent, post, images) {
+async function attachHtml(sent, post, images, draftId) {
     const urls = new Map([...sent.attachments.values()].map((a) => [a.name, a.url]));
     const withUrl = images.map((i) => ({ ...i, url: urls.get(i.name) || null }));
-    const html = new AttachmentBuilder(Buffer.from(postToHtml(post, withUrl), 'utf8'), { name: 'blog-draft.html' });
+    const page = postToHtml(post, withUrl);
+    // [초안 열기]로 볼 수 있게 최신 HTML을 저장해 둔다 (그림을 넣을 때마다 덮어씀).
+    fs.mkdirSync(PREVIEW_DIR, { recursive: true });
+    fs.writeFileSync(path.join(PREVIEW_DIR, `${draftId}.html`), page);
+    // 최근 30개만 남긴다 (사진이 들어 있어 파일이 크다).
+    const old = fs.readdirSync(PREVIEW_DIR).map((f) => ({ f, t: fs.statSync(path.join(PREVIEW_DIR, f)).mtimeMs })).sort((a, b) => b.t - a.t).slice(30);
+    for (const { f } of old) fs.rmSync(path.join(PREVIEW_DIR, f), { force: true });
+    const html = new AttachmentBuilder(Buffer.from(page, 'utf8'), { name: 'blog-draft.html' });
     try {
         await sent.edit({ files: [html], attachments: [...sent.attachments.values()] });
     } catch (err) {
@@ -100,7 +115,7 @@ function draftPayload(id, draft, images) {
             { name: '분량', value: `${text.length.toLocaleString()}자`, inline: true },
             { name: '글 유형', value: post.style || '정리형', inline: true },
         )
-        .setFooter({ text: 'blog-draft.html을 브라우저로 열어 [본문 복사] → 네이버에 붙여넣기. 올리면 이디스가 알아서 확인해요' });
+        .setFooter({ text: '[초안 열기](이 컴퓨터에서만) 또는 blog-draft.html을 열어 [본문 복사] → 네이버에 붙여넣기. 올리면 이디스가 알아서 확인해요' });
     const missing = images.filter((i) => !i.png);
     if (missing.length) {
         embed.addFields({ name: '🎨 직접 넣을 그림·사진', value: `${missing.map((i) => `사진 ${i.no}: ${i.missing}`).join('\n')}`.slice(0, 900) + '\n👉 그림을 그려 이 카드에 **답장으로 첨부**해 주세요. 사진을 넣은 HTML을 다시 보내 드려요.' });
@@ -213,9 +228,10 @@ async function addUserImages(message, draftId, draft) {
     const images = await buildDraftImages(updated);
     const left = slots.filter((n) => !userImages[n]);
     await message.reply({
-        content: `🖼 그림 ${placed.join(', ')}번 자리에 넣었어요.${left.length ? ` (남은 자리: ${left.join(', ')}번)` : ' 이제 그림 자리가 다 찼어요.'}\nHTML을 열어 [본문 복사] 후 네이버에 붙여 넣어 주세요.`,
+        content: `🖼 그림 ${placed.join(', ')}번 자리에 넣었어요.${left.length ? ` (남은 자리: ${left.join(', ')}번)` : ' 이제 그림 자리가 다 찼어요.'}\n[초안 열기]를 눌러 [본문 복사] 후 네이버에 붙여 넣어 주세요.`,
         files: photoFiles(images),
-    }).then((sent) => attachHtml(sent, updated.post, images));
+        components: [new ActionRowBuilder().addComponents(openButton(draftId))],
+    }).then((sent) => attachHtml(sent, updated.post, images, draftId));
 }
 
 // 주제로 글을 써서 초안 카드를 올린다. related가 없으면 보관함에서 관련 기사를 찾는다.
@@ -238,7 +254,7 @@ async function createDraft(channel, { topic, category = '경제', related = null
         const draft = { post, reason, requester, channelId: channel.id };
         // 카드 메시지 ID를 같이 저장해, 카드에 답장으로 온 그림을 이 초안에 넣을 수 있게 한다.
         const sent = await channel.send(draftPayload(id, draft, images));
-        await attachHtml(sent, post, images);
+        await attachHtml(sent, post, images, id);
         saveDraft(id, { ...draft, messageId: sent.id });
         await working.delete().catch(() => {});
     } catch (err) {
@@ -247,9 +263,27 @@ async function createDraft(channel, { topic, category = '경제', related = null
     }
 }
 
+// [초안 열기] 주소를 이 컴퓨터(127.0.0.1)에서만 열어 준다. /blog/{초안 ID} → 저장해 둔 최신 초안 HTML.
+function startPreviewServer() {
+    const server = http.createServer((req, res) => {
+        const m = /^\/blog\/([a-z0-9]{6,12})$/.exec(req.url.split('?')[0]);
+        const file = m && path.join(PREVIEW_DIR, `${m[1]}.html`);
+        if (!file || !fs.existsSync(file)) {
+            res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('초안을 찾지 못했어요. 오래됐거나 아직 만들어지는 중이에요.');
+            return;
+        }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        fs.createReadStream(file).pipe(res);
+    });
+    server.on('error', (err) => console.error(`[${NAME}] 초안 화면 서버를 열지 못함 (포트 ${PREVIEW_PORT}):`, err.message));
+    server.listen(PREVIEW_PORT, '127.0.0.1');
+}
+
 function startBlogBot({ jarvisClient, allowedUserIds }) {
     const token = process.env.EDITH_DISCORD_TOKEN;
     if (!token) return null;
+    startPreviewServer();
 
     const client = new Client({
         intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],

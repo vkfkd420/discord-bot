@@ -1,5 +1,6 @@
 // 블로그 초안을 HTML 파일로 만든다. 브라우저로 열어 [본문 복사] → 네이버 편집기에 붙여넣기.
 // 서식은 붙여넣기에서 살아남도록 인라인 스타일만 쓴다. 사진은 파일에 직접 넣고(data URI), 같은 번호의 PNG도 따로 첨부한다.
+const { gptPromptAll } = require('./images');
 const RED = '#e03131';
 const HL = '#fff3a3';
 
@@ -73,7 +74,14 @@ function articleHtml(post, images) {
 function gptPromptsHtml(images) {
     const list = images.filter((i) => i.gptPrompt);
     if (!list.length) return '';
-    const items = list.map((i) => `<div style="margin-top:12px">
+    // 2장 이상이면 한 번에 붙여 넣을 묶음 요청문을 맨 위에 둔다.
+    const all = list.length > 1 ? `<div style="margin-top:12px;padding:12px;background:#f3f0ff;border-radius:8px">
+  <b>🎨 그림 ${list.map((i) => i.no).join('·')} 한 번에</b> <button onclick="copyText(document.getElementById('gptAll').innerText,this)" style="background:#7c5cff;color:#fff;border:0;padding:5px 12px;font-weight:bold;cursor:pointer">전체 요청문 복사</button>
+  <span style="color:#868e96;font-size:13px">ChatGPT에 한 번만 붙여 넣으면 차례로 그려요. 다 그려지면 그림들을 한꺼번에 초안 카드에 답장으로 보내 주세요.</span>
+  <pre id="gptAll" style="white-space:pre-wrap;background:#fff;border:1px solid #ddd;padding:10px;margin:6px 0 0;font-family:inherit;font-size:14px">${esc(gptPromptAll(list))}</pre>
+</div>
+<div style="margin-top:10px;color:#868e96;font-size:13px">한 장씩 따로 그리려면 아래 요청문을 쓰세요.</div>` : '';
+    const items = all + list.map((i) => `<div style="margin-top:12px">
   <b>🎨 그림 ${i.no}</b> <button onclick="copyText(document.getElementById('gpt${i.no}').innerText,this)">요청문 복사</button>
   <pre id="gpt${i.no}" style="white-space:pre-wrap;background:#f8f7ff;border:1px solid #ddd;padding:10px;margin:6px 0 0;font-family:inherit;font-size:14px">${esc(i.gptPrompt)}</pre>
 </div>`).join('');
@@ -106,6 +114,9 @@ function postToHtml(post, images) {
   <div style="font-size:13px;color:#03c75a;font-weight:bold">제목 — 네이버 제목 칸에 붙여 넣어 주세요</div>
   <div style="margin-top:8px;font-size:24px;font-weight:bold;color:#222">${esc(post.title)}</div>
   <button onclick="copyText(document.getElementById('title').innerText,this)" style="margin-top:10px;background:#03c75a;color:#fff;border:0;padding:6px 14px;font-weight:bold;cursor:pointer">제목 복사</button>
+  ${post.tags.length ? `<div style="margin-top:16px;font-size:13px;color:#03c75a;font-weight:bold">태그 — 네이버 태그 칸에 붙여 넣어 주세요</div>
+  <div id="tags" style="margin-top:6px;font-size:15px;color:#1c7ed6">${post.tags.map((t) => `#${esc(t)}`).join(' ')}</div>
+  <button onclick="copyText(document.getElementById('tags').innerText,this)" style="margin-top:8px;background:#1c7ed6;color:#fff;border:0;padding:6px 14px;font-weight:bold;cursor:pointer">태그 복사</button>` : ''}
 </div>
 ${gptPromptsHtml(images)}
 <div id="post" style="max-width:760px;margin:24px auto;background:#fff;padding:40px 48px">

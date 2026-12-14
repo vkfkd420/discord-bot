@@ -124,13 +124,25 @@ function numbersPng({ title, items }) {
 }
 
 // ChatGPT에 그대로 붙여 넣을 그림 요청문
-function gptPrompt(scene) {
-    return `남자 캐릭터를 지금까지와 똑같은 그림체(선·채색·얼굴·머리 모양)로 그려줘.
-장면: ${scene}
-- 가로 3:2 비율, 흰 배경에 소품은 장면에 필요한 것만
+const GPT_RULES = `- 가로 3:2 비율, 흰 배경에 소품은 장면에 필요한 것만
 - 그림 안에 글자·숫자·로고는 넣지 말고(유니폼·모자·현수막에도), 느낌표·물음표·반짝이 같은 기호는 괜찮아
 - 장면에 적힌 팀·회사의 색(유니폼 색 등)은 꼭 그대로 지켜줘
 - 화면이나 그림 속 차트가 있으면 장면에 적힌 방향(상승/하락)과 색을 꼭 그대로 지켜줘`;
+
+function gptPrompt(scene) {
+    return `남자 캐릭터를 지금까지와 똑같은 그림체(선·채색·얼굴·머리 모양)로 그려줘.
+장면: ${scene}
+${GPT_RULES}`;
+}
+
+// 그림이 여러 장이면 한 번에 붙여 넣을 묶음 요청문. list: [{ no, scene }]
+function gptPromptAll(list) {
+    if (list.length < 2) return list.length ? gptPrompt(list[0].scene) : '';
+    const scenes = list.map((i, k) => `${k + 1}번째 (그림 ${i.no}): ${i.scene}`).join('\n');
+    return `남자 캐릭터를 지금까지와 똑같은 그림체(선·채색·얼굴·머리 모양)로 아래 장면 ${list.length}장을 그려줘.
+한 장 그리면 묻지 말고 바로 다음 장을 이어서, 순서대로 한 장씩 그려줘.
+${scenes}
+${GPT_RULES}`;
 }
 
 // 글의 사진 블록마다 PNG를 만든다. 결과: [{ no, name, png|null, caption, missing, gptPrompt? }] (1번은 썸네일)
@@ -152,7 +164,7 @@ async function buildImages(post) {
                 png = numbersPng(b);
             } else {
                 b.imageNo = no;
-                images.push({ no, name, png: null, caption: b.caption, gptPrompt: gptPrompt(b.prompt), missing: `GPT로 그릴 그림: ${b.prompt}` });
+                images.push({ no, name, png: null, caption: b.caption, scene: b.prompt, gptPrompt: gptPrompt(b.prompt), missing: `GPT로 그릴 그림: ${b.prompt}` });
                 continue;
             }
         } catch (err) {
@@ -164,4 +176,4 @@ async function buildImages(post) {
     return images;
 }
 
-module.exports = { buildImages, thumbnailPng, chartPng, numbersPng };
+module.exports = { buildImages, thumbnailPng, chartPng, numbersPng, gptPromptAll };
