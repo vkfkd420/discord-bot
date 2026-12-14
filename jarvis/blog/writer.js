@@ -134,6 +134,7 @@ JSON만 출력합니다:
 {"style": "고른 글 유형 이름 (정리형|Q&A형|비교형|타임라인형|체크리스트형)",
  "title": "블로그 제목 (40자 이내, 핵심 키워드 포함, 궁금증을 주는 형태)",
  "thumbnail": ["썸네일 첫 줄 (12자 이내)", "둘째 줄 (12자 이내)"],
+ "summary": ["바쁜 독자를 위한 3줄 요약 첫 줄 (35자 이내, 핵심 단어 하나를 **굵게**)", "둘째 줄", "셋째 줄"],
  "blocks": [
    {"type": "text", "text": "문단"},
    {"type": "heading", "text": "인용구 모양 소제목"},
@@ -233,6 +234,7 @@ async function writePost(topic, related = [], category = '경제') {
         style: STYLES[data.style] ? data.style : '정리형',
         title,
         thumbnail: thumbnail.length ? thumbnail : [title.slice(0, 14)],
+        summary: (Array.isArray(data.summary) ? data.summary : []).map((s) => String(s).trim()).filter(Boolean).slice(0, 3),
         blocks,
         tags: (Array.isArray(data.tags) ? data.tags : []).map((t) => String(t).replace(/^#/, '').trim()).filter(Boolean).slice(0, 10),
         sources: related.map((n) => ({ title: n.title, link: n.link, source: n.source })),

@@ -1,6 +1,6 @@
 // 블로그 초안을 HTML 파일로 만든다. 브라우저로 열어 [본문 복사] → 네이버 편집기에 붙여넣기.
 // 서식은 붙여넣기에서 살아남도록 인라인 스타일만 쓴다. 사진은 파일에 직접 넣고(data URI), 같은 번호의 PNG도 따로 첨부한다.
-const { gptPromptAll } = require('./images');
+const { gptPromptAll, THUMB_COLORS } = require('./images');
 const RED = '#e03131';
 const HL = '#fff3a3';
 const TABLE_COLORS = ['#e03131', '#1c7ed6', '#2f9e44', '#f08c00']; // 표 머리 칸 글자색 (비교 대상마다 다르게)
@@ -64,6 +64,16 @@ function blockHtml(b, imagesByNo) {
 function articleHtml(post, images) {
     const byNo = new Map(images.map((i) => [i.no, i]));
     const parts = [imageHtml(byNo.get(1))];
+    if (post.summary?.length) {
+        // 대표 이미지 바로 아래 3줄 요약: 심플한 카드형 (연한 바탕·얇은 테두리, 줄마다 작은 번호 배지)
+        const [bg, accent] = THUMB_COLORS[post.category] || THUMB_COLORS.경제;
+        const n = post.summary.length;
+        const rows = post.summary.map((t, i) => {
+            const pad = `padding:${i ? 6 : 4}px 0 ${i === n - 1 ? 18 : 6}px`;
+            return `<tr><td style="width:40px;${pad} 22px;vertical-align:top"><span style="display:inline-block;width:24px;height:24px;line-height:24px;border-radius:6px;background:${bg};color:${accent};font-size:13px;font-weight:bold;text-align:center">${i + 1}</span></td><td style="${pad} 22px;padding-left:8px;font-size:15px;line-height:1.7;color:#444">${inline(t)}</td></tr>`;
+        }).join('');
+        parts.push(`<table style="width:100%;border-collapse:separate;margin:10px 0 32px;background:#f8fafc;border:1px solid #e3e8ef;border-radius:14px"><tr><td colspan="2" style="padding:18px 22px 10px;font-size:17px;font-weight:bold;color:#1e293b"><span style="color:${accent}">✨</span> 핵심 3줄 요약</td></tr>${rows}</table>`);
+    }
     for (const b of post.blocks) parts.push(blockHtml(b, byNo));
     if (post.sources.length) {
         const links = post.sources.slice(0, 5).map((s) => `<a href="${esc(s.link)}" style="color:#1c7ed6">${esc(s.title)}</a> (${esc(s.source)})`).join('<br>');

@@ -277,4 +277,4 @@ async function buildImages(post) {
     return images;
 }
 
-module.exports = { buildImages, thumbnailPng, chartPng, numbersPng, gptPromptAll };
+module.exports = { buildImages, thumbnailPng, chartPng, numbersPng, gptPromptAll, THUMB_COLORS };
