@@ -103,24 +103,97 @@ async function chartPng({ symbol, label, range }) {
     return toPng(svg);
 }
 
-// 핵심 수치 카드 (960 x 높이 가변): 항목마다 라벨·큰 수치·짧은 설명
-function numbersPng({ title, items }) {
-    const W = 960; const rowH = 130; const top = 130;
-    const H = top + items.length * rowH + 50;
-    const rows = items.map((it, i) => {
-        const y = top + i * rowH;
-        return `<rect x="50" y="${y}" width="${W - 100}" height="${rowH - 20}" rx="16" fill="#f8f9fa"/>
-  <rect x="50" y="${y}" width="10" height="${rowH - 20}" rx="5" fill="#03c75a"/>
-  <text x="90" y="${y + 46}" font-family="${FONT}" font-size="26" fill="#495057">${esc(it.label)}</text>
-  ${it.note ? `<text x="90" y="${y + 84}" font-family="${FONT}" font-size="20" fill="#868e96">${esc(it.note.slice(0, 34))}</text>` : ''}
-  <text x="${W - 80}" y="${y + 72}" text-anchor="end" font-family="${FONT}" font-size="46" font-weight="bold" fill="${UP}">${esc(it.value)}</text>`;
-    }).join('\n');
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
-  <rect width="${W}" height="${H}" fill="#fff"/>
-  <text x="50" y="78" font-family="${FONT}" font-size="36" font-weight="bold" fill="#212529">${esc(title || '한눈에 보는 핵심 수치')}</text>
-  ${rows}
-</svg>`;
-    return toPng(svg);
+// 핵심 수치 카드 (960 x 높이 가변). 디자인 5가지 중 글에 어울리는 것을 이디스가 고른다 (numbers 블록의 design).
+// 숫자는 상승·하락 색(빨강·파랑)과 헷갈리지 않게 진한 회색으로 쓴다.
+const sparkle = (x, y, r) => `<path d="M${x} ${y - r} l${r * 0.3} ${r * 0.7} l${r * 0.7} ${r * 0.3} l-${r * 0.7} ${r * 0.3} l-${r * 0.3} ${r * 0.7} l-${r * 0.3} -${r * 0.7} l-${r * 0.7} -${r * 0.3} l${r * 0.7} -${r * 0.3} z" fill="#ffd43b"/>`;
+const PASTEL = [['#ffe3e3', '#e03131'], ['#fff3bf', '#f08c00'], ['#d3f9d8', '#2f9e44'], ['#d0ebff', '#1c7ed6']];
+const NUMBER_DESIGNS = ['badge', 'bubble', 'ticket', 'note', 'minimal'];
+// 글자 폭 (한글 1, 숫자·기호 0.6)으로 칸에 맞는 글씨 크기
+const textEm = (v) => [...String(v)].reduce((w, ch) => w + (/[가-힣]/.test(ch) ? 1 : 0.6), 0);
+const fitSize = (v, width, max) => Math.min(max, Math.floor(width / Math.max(1, textEm(v))));
+const svgDoc = (W, H, inner, bg = '#fff') => toPng(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">\n  <rect width="${W}" height="${H}" fill="${bg}"/>\n${inner}\n</svg>`);
+const label = (x, y, t, size, fill, extra = '') => `<text x="${x}" y="${y}" ${extra} font-family="${FONT}" font-size="${size}" fill="${fill}">${esc(t)}</text>`;
+const centerTitle = (W, t) => label(W / 2, 85, t, 38, '#333', 'text-anchor="middle" font-weight="bold"');
+
+const NUMBER_DRAW = {
+    // 동그라미 배지: 색색 원 안에 숫자, 아래 항목·설명
+    badge(title, items) {
+        const W = 960; const n = items.length; const gap = W / n; const R = Math.min(140, gap / 2 - 22); const top = 150;
+        const body = items.map((it, i) => {
+            const cx = gap * i + gap / 2; const cy = top + R; const s = fitSize(it.value, R * 1.6, 56);
+            return `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${PASTEL[i % 4][0]}"/>
+  <circle cx="${cx}" cy="${cy}" r="${R - 12}" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="10 10"/>
+  ${label(cx, cy + s * 0.35, it.value, s, '#333', 'text-anchor="middle" font-weight="bold"')}
+  ${label(cx, cy + R + 55, it.label, n > 3 ? 24 : 28, '#444', 'text-anchor="middle" font-weight="bold"')}
+  ${it.note ? label(cx, cy + R + 95, it.note, n > 3 ? 18 : 21, '#999', 'text-anchor="middle"') : ''}`;
+        }).join('\n');
+        return svgDoc(W, top + R * 2 + 150, `${centerTitle(W, title)}\n  ${sparkle(W / 2 - title.length * 17 - 40, 72, 18)}\n  ${body}`);
+    },
+    // 말풍선: 숫자가 말풍선 안에, 아래 번호·항목
+    bubble(title, items) {
+        const W = 960; const n = items.length; const gap = (W - 60) / n; const bw = gap - 30; const bh = 150; const y = 140;
+        const body = items.map((it, i) => {
+            const x = 30 + gap * i + 15; const cx = x + bw / 2; const [bg, ac] = PASTEL[i % 4]; const s = fitSize(it.value, bw - 40, 56);
+            return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="40" fill="${bg}"/><path d="M${cx - 18} ${y + bh - 2} L${cx} ${y + bh + 30} L${cx + 18} ${y + bh - 2} Z" fill="${bg}"/>
+  ${label(cx, y + bh / 2 + s * 0.35, it.value, s, '#333', 'text-anchor="middle" font-weight="bold"')}
+  <circle cx="${cx}" cy="${y + bh + 62}" r="20" fill="${ac}" opacity="0.85"/>${label(cx, y + bh + 70, String(i + 1), 22, '#fff', 'text-anchor="middle" font-weight="bold"')}
+  ${label(cx, y + bh + 118, it.label, 26, '#444', 'text-anchor="middle" font-weight="bold"')}
+  ${it.note ? label(cx, y + bh + 152, it.note, 19, '#999', 'text-anchor="middle"') : ''}`;
+        }).join('\n');
+        return svgDoc(W, y + bh + 180, `${centerTitle(W, title)}\n  ${body}`);
+    },
+    // 티켓: 절취선 있는 입장권이 한 줄씩. 긴 값도 크게 들어간다
+    ticket(title, items) {
+        const W = 960; const th = 120; const top = 130; const sx = 300;
+        const body = items.map((it, i) => {
+            const y = top + i * (th + 24); const [bg, ac] = PASTEL[i % 4]; const s = fitSize(it.value, W - 120 - sx - 50, 54);
+            return `<path d="M60 ${y} H${W - 60} V${y + th / 2 - 16} A16 16 0 0 0 ${W - 60} ${y + th / 2 + 16} V${y + th} H60 V${y + th / 2 + 16} A16 16 0 0 0 60 ${y + th / 2 - 16} Z" fill="${bg}"/>
+  <line x1="${sx}" y1="${y + 14}" x2="${sx}" y2="${y + th - 14}" stroke="${ac}" stroke-width="3" stroke-dasharray="8 8" opacity="0.5"/>
+  ${label(100, y + (it.note ? 56 : 70), it.label, 28, ac, 'font-weight="bold"')}
+  ${it.note ? label(100, y + 92, it.note, 19, '#888') : ''}
+  ${label((sx + W - 60) / 2, y + th / 2 + s * 0.35, it.value, s, '#333', 'text-anchor="middle" font-weight="bold"')}`;
+        }).join('\n');
+        return svgDoc(W, top + items.length * (th + 24) + 30, `${label(60, 85, title, 38, '#333', 'font-weight="bold"')}\n  ${body}`);
+    },
+    // 형광펜 노트: 공책 한 장에 "✔ 항목 ······ 값(형광펜)"
+    note(title, items, bg) {
+        const W = 960; const top = 170; const rh = 110; const H = top + items.length * rh + 70;
+        const body = items.map((it, i) => {
+            const y = top + i * rh; const s = fitSize(it.value, 420, 44); const vw = textEm(it.value) * s * 0.95 + 30;
+            return `<line x1="90" y1="${y + 88}" x2="${W - 70}" y2="${y + 88}" stroke="#d0ebff" stroke-width="2"/>
+  ${label(110, y + 40, `✔ ${it.label}`, 30, '#333', 'font-weight="bold"')}
+  ${it.note ? label(148, y + 70, it.note, 19, '#999') : ''}
+  <rect x="${W - 100 - vw}" y="${y + 24}" width="${vw}" height="28" rx="8" fill="#ffe066" transform="rotate(-1.5 ${W - 100 - vw / 2} ${y + 38})"/>
+  ${label(W - 115, y + 46, it.value, s, '#222', 'text-anchor="end" font-weight="bold"')}`;
+        }).join('\n');
+        return svgDoc(W, H, `<rect x="40" y="30" width="${W - 80}" height="${H - 60}" rx="24" fill="#fff"/><line x1="80" y1="30" x2="80" y2="${H - 30}" stroke="#ffc9c9" stroke-width="3"/>
+  ${[0, 1, 2].map((k) => `<circle cx="${W / 2 - 80 + k * 80}" cy="30" r="12" fill="${bg}"/>`).join('')}
+  ${label(110, 115, title, 38, '#333', 'font-weight="bold"')}${sparkle(W - 110, 95, 26)}
+  ${body}`, bg);
+    },
+    // 미니멀 매거진: 큰 숫자, 얇은 세로선, 짧은 색 밑줄
+    minimal(title, items, bg, accent) {
+        const W = 960; const n = items.length; const gap = (W - 80) / n;
+        const body = items.map((it, i) => {
+            const x = 40 + gap * i; const cx = x + gap / 2; const s = fitSize(it.value, gap - 30, 66);
+            return `${i ? `<line x1="${x}" y1="160" x2="${x}" y2="350" stroke="#dee2e6" stroke-width="2"/>` : ''}
+  ${label(cx, 185, it.label, 24, '#868e96', 'text-anchor="middle"')}
+  ${label(cx, 255 + s * 0.2, it.value, s, '#212529', 'text-anchor="middle" font-weight="bold"')}
+  <rect x="${cx - 22}" y="304" width="44" height="5" rx="2.5" fill="${PASTEL[i % 4][1]}"/>
+  ${it.note ? label(cx, 346, it.note, 19, '#adb5bd', 'text-anchor="middle"') : ''}`;
+        }).join('\n');
+        return svgDoc(W, 395, `${label(40, 70, 'NUMBERS', 20, accent, 'font-weight="bold" letter-spacing="3"')}${label(40, 112, title, 36, '#212529', 'font-weight="bold"')}
+  <line x1="40" y1="135" x2="${W - 40}" y2="135" stroke="#212529" stroke-width="2"/>
+  ${body}`);
+    },
+};
+
+function numbersPng({ title, items, design }, { category = '경제' } = {}) {
+    const [bg, accent] = THUMB_COLORS[category] || THUMB_COLORS.경제;
+    let d = NUMBER_DESIGNS.includes(design) ? design : 'badge';
+    // 원·말풍선·가로 나열형은 칸이 좁아 긴 값(한글 6자 넘게)이면 글씨가 작아진다 → 줄형으로 바꾼다
+    if (['badge', 'bubble', 'minimal'].includes(d) && items.some((it) => textEm(it.value) > 6)) d = 'ticket';
+    return NUMBER_DRAW[d](title || '한눈에 보는 핵심 수치', items, bg, accent);
 }
 
 // ChatGPT에 그대로 붙여 넣을 그림 요청문
@@ -161,7 +234,7 @@ async function buildImages(post) {
                 png = await chartPng(b);
                 if (!png) missing = `${b.label} 시세 데이터를 받지 못했어요`;
             } else if (b.type === 'numbers') {
-                png = numbersPng(b);
+                png = numbersPng(b, { category: post.category || '경제' });
             } else {
                 b.imageNo = no;
                 images.push({ no, name, png: null, caption: b.caption, scene: b.prompt, gptPrompt: gptPrompt(b.prompt), missing: `GPT로 그릴 그림: ${b.prompt}` });

@@ -126,7 +126,8 @@ const WRITE_PROMPT = `당신은 요즘 이슈를 쉽게 정리해 주는 인기 
 
 사진 블록 (3~5개, 글 흐름 중간중간에 배치):
 - chart: 실제 시세 차트를 그립니다 (분야별 규칙에서 허용할 때만). symbol은 다음 중에서 고르거나 개별 종목 Yahoo 심볼: ${CHART_SYMBOLS}. range는 "1mo"|"3mo"|"6mo"|"1y".
-- numbers: 핵심 수치 요약 카드. 근거 뉴스에 나온 수치만 2~4개.
+- numbers: 핵심 수치 요약 카드. 근거 뉴스에 나온 수치만 2~4개. value는 짧게 (예: "8억 원", "220%", "6년 차 1위"), label은 6자 이내, note는 12자 이내.
+  design은 글 분위기에 맞게 하나 고름: badge(색색 동그라미, 밝고 귀여운 글) | bubble(말풍선+번호, 하나씩 짚어 주는 친근한 글) | ticket(입장권 줄, 값이 길거나 공연·스포츠·이벤트) | note(형광펜 공책, 정리·체크리스트·생활정보) | minimal(큰 숫자만, 경제·진지한 이슈). 글에 numbers가 2개면 서로 다른 design.
 - illustration: 블로그 캐릭터가 등장하는 상황 그림(사용자가 ChatGPT로 그림). prompt는 한국어로 캐릭터의 행동·표정·소품·배경을 구체적으로 한두 문장 묘사 (캐릭터 생김새는 쓰지 않음). 차트·주가 화면이 나오면 방향과 색을 반드시 명시 (예: "오른쪽 아래로 뚝 떨어지는 파란 하락 차트", "오른쪽 위로 치솟는 빨간 상승 차트"; 한국은 상승 빨강·하락 파랑). 특정 팀·회사·나라·단체가 나오면 누구인지 알 수 있게 그 상징색을 구체적으로 적음 (예: "빨간색과 검은색이 섞인 KIA 타이거즈 야구 유니폼", "파란색과 흰색의 삼성 라이온즈 유니폼"처럼 색으로 표현하고, 로고·팀 이름·글자는 그리지 않게). 그림 안에 글자·숫자가 들어가는 소품(현수막·간판·숫자 적힌 종이 등)은 장면에 넣지 않음. 글 앞부분에 1개, 필요하면 중간에 1개 더 (최대 2개).
 
 JSON만 출력합니다:
@@ -139,7 +140,7 @@ JSON만 출력합니다:
    {"type": "question", "text": "독자가 궁금해할 질문 한 문장 (빨간 기울임으로 표시됨)"},
    {"type": "table", "headers": ["구분", "내용"], "rows": [["...", "..."]]},
    {"type": "chart", "symbol": "^KS11", "label": "코스피", "range": "3mo", "caption": "사진 설명"},
-   {"type": "numbers", "title": "카드 제목", "items": [{"label": "항목", "value": "수치", "note": "짧은 설명(선택)"}], "caption": "사진 설명"},
+   {"type": "numbers", "design": "badge", "title": "카드 제목", "items": [{"label": "항목", "value": "수치", "note": "짧은 설명(선택)"}], "caption": "사진 설명"},
    {"type": "illustration", "prompt": "장면 묘사", "caption": "사진 설명"},
    {"type": "news", "index": 1}
  ],
@@ -171,7 +172,7 @@ function cleanBlocks(blocks, related) {
             return [{ type: 'chart', symbol: String(b.symbol), label: String(b.label || b.symbol), range: ['1mo', '3mo', '6mo', '1y'].includes(b.range) ? b.range : '3mo', caption: String(b.caption || '') }];
         }
         if (b.type === 'numbers' && Array.isArray(b.items) && b.items.length) {
-            return [{ type: 'numbers', title: String(b.title || ''), items: b.items.slice(0, 4).map((i) => ({ label: String(i.label || ''), value: String(i.value || ''), note: String(i.note || '') })), caption: String(b.caption || '') }];
+            return [{ type: 'numbers', design: String(b.design || ''), title: String(b.title || ''), items: b.items.slice(0, 4).map((i) => ({ label: String(i.label || ''), value: String(i.value || ''), note: String(i.note || '') })), caption: String(b.caption || '') }];
         }
         if (b.type === 'illustration' && b.prompt) {
             return [{ type: 'illustration', prompt: String(b.prompt), caption: String(b.caption || '') }];
