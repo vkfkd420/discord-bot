@@ -21,19 +21,35 @@ function kstDate(d = new Date()) {
 }
 
 // 제목 썸네일 (900x900): 짙은 남색 바탕에 큰 흰 글씨 두 줄
-function thumbnailPng(lines, { label = '경제 이슈 정리' } = {}) {
+// 대표 이미지: 파스텔 메모지형. 분야별 파스텔 바탕에 살짝 기울어진 흰 메모 카드, 마스킹테이프, 반짝이 장식, 둘째 줄 형광펜.
+const THUMB_COLORS = {
+    경제: ['#e7f0fd', '#1c7ed6'],
+    부동산: ['#fff4e6', '#e8590c'],
+    'IT·테크': ['#f3f0ff', '#7048e8'],
+    연예: ['#fdeef3', '#d6336c'],
+    스포츠: ['#e6f4ea', '#2f9e44'],
+    사회: ['#f1f3f5', '#495057'],
+    '생활·건강': ['#e6fcf5', '#0ca678'],
+};
+
+function thumbnailPng(lines, { category = '경제' } = {}) {
     const [l1 = '', l2 = ''] = lines;
-    const size = (t) => (t.length > 9 ? 84 : 100);
-    const pillW = label.length * 27 + 50; // 라벨 길이에 맞춘 초록 알약 너비
+    const [bg, accent] = THUMB_COLORS[category] || THUMB_COLORS.경제;
+    const label = `${category} 이슈 정리`;
+    const size = (t) => (t.length > 9 ? 78 : 88);
+    const star = (x, y, r) => `<path d="M${x} ${y - r} l${r * 0.3} ${r * 0.7} l${r * 0.7} ${r * 0.3} l-${r * 0.7} ${r * 0.3} l-${r * 0.3} ${r * 0.7} l-${r * 0.3} -${r * 0.7} l-${r * 0.7} -${r * 0.3} l${r * 0.7} -${r * 0.3} z" fill="#ffd43b"/>`;
+    const hlW = Math.min(620, l2.length * 66 + 40); // 둘째 줄 길이에 맞춘 형광펜
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1f3a"/><stop offset="1" stop-color="#16406e"/></linearGradient></defs>
-  <rect width="900" height="900" fill="url(#g)"/>
-  <rect x="70" y="150" width="${pillW}" height="56" rx="28" fill="#03c75a"/>
-  <text x="${70 + pillW / 2}" y="189" text-anchor="middle" font-family="${FONT}" font-size="28" font-weight="bold" fill="#fff">${esc(label)}</text>
-  <text x="70" y="${l2 ? 400 : 460}" font-family="${FONT}" font-size="${size(l1)}" font-weight="bold" fill="#fff">${esc(l1)}</text>
-  ${l2 ? `<text x="70" y="${400 + size(l1) + 40}" font-family="${FONT}" font-size="${size(l2)}" font-weight="bold" fill="#ffd43b">${esc(l2)}</text>` : ''}
-  <rect x="70" y="700" width="760" height="4" fill="#ffffff" opacity="0.3"/>
-  <text x="70" y="770" font-family="${FONT}" font-size="34" fill="#ffffff" opacity="0.85">${esc(kstDate())}</text>
+  <rect width="900" height="900" fill="${bg}"/>
+  <circle cx="110" cy="120" r="14" fill="${accent}" opacity="0.45"/><circle cx="800" cy="790" r="20" fill="${accent}" opacity="0.35"/>
+  ${star(772, 150, 40)}${star(128, 786, 26)}
+  <rect x="95" y="205" width="710" height="500" rx="36" fill="#fff" transform="rotate(-2 450 455)"/>
+  <rect x="330" y="180" width="240" height="56" fill="${accent}" opacity="0.5" transform="rotate(-4 450 208)"/>
+  <text x="450" y="300" text-anchor="middle" font-family="${FONT}" font-size="30" font-weight="bold" fill="${accent}">${esc(label)}</text>
+  <text x="450" y="${l2 ? 440 : 490}" text-anchor="middle" font-family="${FONT}" font-size="${size(l1)}" font-weight="bold" fill="#333">${esc(l1)}</text>
+  ${l2 ? `<rect x="${450 - hlW / 2}" y="520" width="${hlW}" height="34" rx="17" fill="#ffe066"/>
+  <text x="450" y="550" text-anchor="middle" font-family="${FONT}" font-size="${size(l2)}" font-weight="bold" fill="#333">${esc(l2)}</text>` : ''}
+  <text x="450" y="650" text-anchor="middle" font-family="${FONT}" font-size="28" fill="#999">${esc(kstDate())}</text>
 </svg>`;
     return toPng(svg);
 }
@@ -120,7 +136,7 @@ function gptPrompt(scene) {
 // 글의 사진 블록마다 PNG를 만든다. 결과: [{ no, name, png|null, caption, missing, gptPrompt? }] (1번은 썸네일)
 // 일러스트는 그림 대신 ChatGPT 요청문(gptPrompt)을 남기고, 사용자가 그려서 그 자리에 넣는다.
 async function buildImages(post) {
-    const images = [{ no: 1, name: '01-thumbnail.png', png: thumbnailPng(post.thumbnail, { label: `${post.category || '경제'} 이슈 정리` }), caption: '' }];
+    const images = [{ no: 1, name: '01-thumbnail.png', png: thumbnailPng(post.thumbnail, { category: post.category || '경제' }), caption: '' }];
     let no = 1;
     for (const b of post.blocks) {
         if (!['chart', 'numbers', 'illustration'].includes(b.type)) continue;
