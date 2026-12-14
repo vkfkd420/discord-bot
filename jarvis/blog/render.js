@@ -72,7 +72,7 @@ function articleHtml(post, images) {
             const pad = `padding:${i ? 6 : 4}px 0 ${i === n - 1 ? 18 : 6}px`;
             return `<tr><td style="width:40px;${pad} 22px;vertical-align:top"><span style="display:inline-block;width:24px;height:24px;line-height:24px;border-radius:6px;background:${bg};color:${accent};font-size:13px;font-weight:bold;text-align:center">${i + 1}</span></td><td style="${pad} 22px;padding-left:8px;font-size:15px;line-height:1.7;color:#444">${inline(t)}</td></tr>`;
         }).join('');
-        parts.push(`<table style="width:100%;border-collapse:separate;margin:10px 0 32px;background:#f8fafc;border:1px solid #e3e8ef;border-radius:14px"><tr><td colspan="2" style="padding:18px 22px 10px;font-size:17px;font-weight:bold;color:#1e293b"><span style="color:${accent}">✨</span> 핵심 3줄 요약</td></tr>${rows}</table>`);
+        parts.push(`<table style="width:100%;border-collapse:separate;margin:10px 0 32px;background:#f8fafc;border:1px solid #e3e8ef;border-radius:14px"><tr><td colspan="2" style="padding:18px 22px 10px;font-size:17px;font-weight:bold;color:#1e293b"><span style="color:${accent}">✨</span> 오늘 글, 3줄로 먼저 보기</td></tr>${rows}</table>`);
     }
     for (const b of post.blocks) parts.push(blockHtml(b, byNo));
     if (post.sources.length) {
