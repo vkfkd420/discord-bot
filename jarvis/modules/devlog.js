@@ -4,6 +4,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { DEVLOG_TOOL_DEFINITIONS, DEVLOG_TOOL_NAMES, executeDevlogTool } = require('../../stock-bot/src/assistant/devlogTools');
+const { TODO_TOOL_DEFINITIONS, TODO_TOOL_NAMES, executeTodoTool } = require('./devlogTodoTools');
 
 const API_BASE = process.env.DEVLOG_API_BASE || 'http://localhost:3000';
 // 기본값은 이 저장소의 devlog/ 폴더
@@ -64,8 +65,9 @@ async function start({ excludeEnv = [] } = {}) {
 module.exports = {
     name: 'devlog',
     label: 'DevLog',
-    toolDefinitions: DEVLOG_TOOL_DEFINITIONS,
-    toolNames: DEVLOG_TOOL_NAMES,
-    executeTool: (name, input, context) => executeDevlogTool(name, input, context),
+    // 할 일 삭제·수정 도구는 자비스 쪽(devlogTodoTools.js)에서 더한다
+    toolDefinitions: [...DEVLOG_TOOL_DEFINITIONS, ...TODO_TOOL_DEFINITIONS],
+    toolNames: new Set([...DEVLOG_TOOL_NAMES, ...TODO_TOOL_NAMES]),
+    executeTool: (name, input, context) => (TODO_TOOL_NAMES.has(name) ? executeTodoTool(name, input) : executeDevlogTool(name, input, context)),
     start,
 };

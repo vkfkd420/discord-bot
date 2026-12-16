@@ -11,6 +11,7 @@ const EXPIRE_MS = 10 * 60 * 1000;
 const CONFIRM_TOOLS = {
     remove_watchlist: (i) => `관심종목에서 **${i.query}** 삭제`,
     complete_todo: (i) => `할 일 완료 처리: **${i.titleContains}**${i.project ? ` (${i.project})` : ''}`,
+    delete_todo: (i) => `할 일 삭제: **${i.titleContains}**${i.currentDueDate ? ` (${i.currentDueDate === 'none' ? '마감일 없는 것' : `마감 ${i.currentDueDate}`})` : ''}${i.project ? ` (${i.project})` : ''} — 되돌릴 수 없어요`,
     archive_project: (i) => `프로젝트 **${i.project}** 비활성화/활성화 전환`,
     add_project: (i) => `프로젝트 등록: **${i.name}** (${i.path}) — 커넥터 등록과 동기화까지 실행`,
     finalize_worklog: (i) => `업무일지 확정: **${i.date}**${i.project ? ` (${i.project})` : ''} — 확정하면 편집·재생성이 막혀요 (확정 취소로 되돌릴 수 있음)`,
