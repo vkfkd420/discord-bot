@@ -20,6 +20,7 @@ const { buildImages } = require('./blog/images');
 const { fetchBlogPosts, similarity, pickMyPosts } = require('./blog/naverRss');
 const { findOrCreateDailyThread } = require('../stock-bot/src/service/dailyThread');
 const { postToHtml } = require('./blog/render');
+const { uploadImages, checkImageHost } = require('./blog/imageHost');
 
 const NAME = '이디스';
 const BUTTON_PREFIX = 'blog:';
@@ -80,10 +81,18 @@ function buttons(id, disabled = false) {
 
 const photoFiles = (images) => images.filter((i) => i.png).map((i) => new AttachmentBuilder(i.png, { name: i.name }));
 
-// 사진을 먼저 올린 메시지에, 그 사진들의 디스코드 주소로 사진을 건 HTML을 덧붙인다.
-// 네이버는 붙여넣은 본문 속 인터넷 주소 사진은 가져가므로 [본문 복사] 한 번에 사진까지 들어간다 (주소는 하루쯤 뒤 만료).
+// 사진을 먼저 올린 메시지에, 사진 주소를 건 HTML을 덧붙인다. [본문 복사] 한 번에 사진까지 들어간다.
+// 네이버는 붙여 넣은 사진 주소를 그대로 걸어 두므로, 만료되지 않는 GitHub(blog-images 브랜치) 주소를 쓴다.
+// 거기 올리지 못하면 디스코드 주소로 대신하고 알린다 (하루쯤 뒤 만료돼 네이버에서 사진이 깨짐).
 async function attachHtml(sent, post, images, draftId) {
-    const urls = new Map([...sent.attachments.values()].map((a) => [a.name, a.url]));
+    let urls;
+    try {
+        urls = await uploadImages(draftId, images);
+    } catch (err) {
+        console.error(`[${NAME}] 사진 보관(GitHub) 실패:`, err.message);
+        urls = new Map([...sent.attachments.values()].map((a) => [a.name, a.url]));
+        await sent.channel.send('⚠️ 사진을 GitHub에 보관하지 못해 디스코드 주소로 넣었어요. 이 주소는 하루쯤 뒤 만료돼 네이버에서 사진이 깨질 수 있어요.').catch(() => {});
+    }
     const withUrl = images.map((i) => ({ ...i, url: urls.get(i.name) || null }));
     const page = postToHtml(post, withUrl);
     // [초안 열기]로 볼 수 있게 최신 HTML을 저장해 둔다 (그림을 넣을 때마다 덮어씀).
@@ -299,6 +308,9 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
     client.once('ready', (c) => {
         setBlogBotUserId(c.user.id);
         console.log(`✅ ${NAME} 로그인 완료: ${c.user.tag} (매일 ${DAILY_CRON} 주제 후보)`);
+        checkImageHost()
+            .then(() => console.log(`[${NAME}] 사진 보관(GitHub blog-images) 연결 확인`))
+            .catch((err) => console.error(`[${NAME}] 사진 보관(GitHub) 연결 실패:`, err.message));
     });
 
     client.on('messageCreate', async (message) => {
