@@ -35,4 +35,12 @@ function similarity(a, b) {
     return (2 * common) / (x.size + y.size);
 }
 
-module.exports = { fetchBlogPosts, similarity };
+// 글 끝 "함께 보면 좋은 글": 이번 글 제목과 가장 비슷한 내 글 n개. 비슷한 게 없으면 최근 글로 채운다.
+function pickMyPosts(posts, title, n = 2) {
+    const scored = posts.map((p) => ({ p, s: similarity(p.title, title) })).sort((a, b) => b.s - a.s);
+    const picked = scored.filter((x) => x.s >= 0.15).slice(0, n).map((x) => x.p);
+    for (const p of posts) if (picked.length < n && !picked.includes(p)) picked.push(p);
+    return picked.map(({ title: t, link }) => ({ title: t, link }));
+}
+
+module.exports = { fetchBlogPosts, similarity, pickMyPosts };

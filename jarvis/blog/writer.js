@@ -113,7 +113,7 @@ const WRITE_PROMPT = `당신은 요즘 이슈를 쉽게 정리해 주는 인기 
 글쓰기 규칙:
 - 독자는 이 이슈가 궁금한 일반인입니다. 어려운 용어는 한 번 쉽게 풀어서 설명합니다.
 - 문단은 1~3문장으로 짧게 끊습니다. 한 text 블록이 한 문단입니다.
-- 흐름: 아래 "글 유형" 중 주제에 가장 잘 맞는 하나를 골라 그 흐름대로 씁니다. 어떤 유형이든 짧은 도입으로 시작하고, 내 생각(개인 의견 한두 문단) → 마무리 인사로 끝냅니다.
+- 흐름: 아래 "글 유형" 중 주제에 가장 잘 맞는 하나를 골라 그 흐름대로 씁니다. 어떤 유형이든 짧은 도입으로 시작하고, 내 생각(개인 의견 한두 문단)으로 blocks를 끝냅니다. 마무리 인사는 blocks가 아니라 closing에 씁니다.
 - 말투는 "~입니다/~해요"를 섞은 친근한 존댓말. 이모지는 마무리에만 한두 개.
 - 숫자·날짜·이름·발언은 "근거 뉴스"에 있는 것만 씁니다. 지어내지 않습니다.
 - 과장된 낚시성 표현, 특정인 비방, 확인되지 않은 소문은 쓰지 않습니다.
@@ -145,6 +145,7 @@ JSON만 출력합니다:
    {"type": "illustration", "prompt": "장면 묘사", "caption": "사진 설명"},
    {"type": "news", "index": 1}
  ],
+ "closing": ["글 맨 끝 가운데 정렬로 들어갈 마무리 2~4줄 (한 줄 20자 안팎, 한 줄 소감 → 독자에게 묻는 질문 순. 댓글 부탁 문장은 자동으로 붙으니 쓰지 않음)"],
  "tags": ["태그", "...최대 10개, # 없이"]}
 
 - news 블록은 근거 뉴스 번호로 1~2개, 관련 내용 바로 다음에 둡니다 (링크 카드로 표시됨).
@@ -236,6 +237,7 @@ async function writePost(topic, related = [], category = '경제') {
         thumbnail: thumbnail.length ? thumbnail : [title.slice(0, 14)],
         summary: (Array.isArray(data.summary) ? data.summary : []).map((s) => String(s).trim()).filter(Boolean).slice(0, 3),
         blocks,
+        closing: (Array.isArray(data.closing) ? data.closing : []).map((s) => String(s).trim()).filter(Boolean).slice(0, 4),
         tags: (Array.isArray(data.tags) ? data.tags : []).map((t) => String(t).replace(/^#/, '').trim()).filter(Boolean).slice(0, 10),
         sources: related.map((n) => ({ title: n.title, link: n.link, source: n.source })),
         disclaimer: isMoney ? DISCLAIMER : GENERAL_DISCLAIMER,
@@ -259,6 +261,7 @@ function postToText(post) {
         else if (b.type === 'news') parts.push(`🔗 ${b.title} (${b.source})`, '');
         else parts.push(`📷 사진 ${++photo}: ${b.caption || b.label || b.title || ''}`, '');
     }
+    if (post.closing?.length) parts.push(...post.closing.map(plain), '');
     parts.push(post.disclaimer);
     if (post.tags.length) parts.push('', post.tags.map((t) => `#${t}`).join(' '));
     return parts.join('\n');
