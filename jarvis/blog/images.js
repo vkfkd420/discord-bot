@@ -7,7 +7,8 @@ const FONT = 'Malgun Gothic';
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' };
 const UP = '#e03131'; // 한국식: 오르면 빨강, 내리면 파랑
 const DOWN = '#1c7ed6';
-const SIGNATURE = '@민사이공'; // 대표 이미지 아래 블로그 서명
+// 대표 이미지 아래 블로그 서명: 노란 알약 배지에 웃는 얼굴 + 이름
+const SIGNATURE_BADGE = `<rect x="350" y="815" width="200" height="58" rx="29" fill="#ffe066"/><circle cx="382" cy="844" r="21" fill="#fff"/><circle cx="375" cy="840" r="3" fill="#333"/><circle cx="389" cy="840" r="3" fill="#333"/><path d="M374 850 q8 7 16 0" fill="none" stroke="#333" stroke-width="2.5" stroke-linecap="round"/><text x="470" y="854" text-anchor="middle" font-family="${FONT}" font-size="27" font-weight="bold" fill="#333">민사이공</text>`;
 
 function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -51,7 +52,7 @@ function thumbnailPng(lines, { category = '경제' } = {}) {
   ${l2 ? `<rect x="${450 - hlW / 2}" y="520" width="${hlW}" height="34" rx="17" fill="#ffe066"/>
   <text x="450" y="550" text-anchor="middle" font-family="${FONT}" font-size="${size(l2)}" font-weight="bold" fill="#333">${esc(l2)}</text>` : ''}
   <text x="450" y="650" text-anchor="middle" font-family="${FONT}" font-size="28" fill="#999">${esc(kstDate())}</text>
-  <text x="450" y="858" text-anchor="middle" font-family="${FONT}" font-size="30" font-weight="bold" fill="${accent}">${esc(SIGNATURE)}</text>
+  ${SIGNATURE_BADGE}
 </svg>`;
     return toPng(svg);
 }
