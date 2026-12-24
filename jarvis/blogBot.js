@@ -16,11 +16,12 @@ const { parseHandoff } = require('./helper');
 const { setBlogBotUserId } = require('./helperRef');
 const { collectNews } = require('./blog/newsArchive');
 const { suggestTopics, findRelatedNews, writePost, postToText, recordPost, postedToday, loadHistory } = require('./blog/writer');
-const { buildImages } = require('./blog/images');
+const { buildImages, GPT_RULES } = require('./blog/images');
 const { fetchBlogPosts, similarity } = require('./blog/naverRss');
 const { findOrCreateDailyThread } = require('../stock-bot/src/service/dailyThread');
 const { postToHtml } = require('./blog/render');
 const { uploadImages, checkImageHost } = require('./blog/imageHost');
+const { drawIllustration, checkCodex } = require('./blog/codexImage');
 
 const NAME = '이디스';
 const BUTTON_PREFIX = 'blog:';
@@ -112,6 +113,7 @@ async function attachHtml(sent, post, images, draftId) {
 
 // images: buildImages 결과. 서식·사진이 들어간 HTML과 사진 PNG를 번호 순서로 첨부한다.
 function draftPayload(id, draft, images) {
+    const drawing = draft.drawing;
     const { post, reason } = draft;
     const text = postToText(post);
     const embed = new EmbedBuilder()
@@ -127,7 +129,9 @@ function draftPayload(id, draft, images) {
         .setFooter({ text: '[초안 열기](이 컴퓨터에서만) 또는 blog-draft.html을 열어 [본문 복사] → 네이버에 붙여넣기. 올리면 이디스가 알아서 확인해요' });
     const missing = images.filter((i) => !i.png);
     if (missing.length) {
-        embed.addFields({ name: '🎨 직접 넣을 그림·사진', value: `${missing.map((i) => `사진 ${i.no}: ${i.missing}`).join('\n')}`.slice(0, 900) + '\n👉 그림을 그려 이 카드에 **답장으로 첨부**해 주세요. 사진을 넣은 HTML을 다시 보내 드려요.' });
+        embed.addFields({ name: drawing ? '🎨 그리는 중인 그림' : '🎨 직접 넣을 그림·사진', value: `${missing.map((i) => `사진 ${i.no}: ${i.missing}`).join('\n')}`.slice(0, 900) + (drawing
+            ? '\n⏳ 자동으로 그려서 이 카드에 넣을게요 (한 장에 1~2분). 직접 그린 그림을 **답장으로 첨부**해도 돼요.'
+            : '\n👉 그림을 그려 이 카드에 **답장으로 첨부**해 주세요. 사진을 넣은 HTML을 다시 보내 드려요.') });
     }
     return {
         content: `<@${draft.requester}> 블로그 초안이에요.`,
@@ -243,6 +247,45 @@ async function addUserImages(message, draftId, draft) {
     }).then((sent) => attachHtml(sent, updated.post, images, draftId));
 }
 
+// 비어 있는 그림 자리를 Codex로 그려 초안 카드에 넣는다. 못 그린 자리는 지금처럼 직접 그려 넣게 남겨 둔다.
+async function autoDraw(card, draftId) {
+    const slots = loadDrafts()[draftId].post.blocks.filter((b) => b.type === 'illustration' && b.imageNo);
+    const failed = [];
+    let drawn = 0;
+    for (const b of slots) {
+        const before = loadDrafts()[draftId];
+        if (!before) return; // 그리는 사이 취소했거나 다시 쓴 초안
+        if (before.userImages?.[b.imageNo]) continue;
+        try {
+            const png = await drawIllustration(b.prompt, GPT_RULES);
+            const now = loadDrafts()[draftId];
+            if (!now) return;
+            if (now.userImages?.[b.imageNo]) continue; // 그리는 사이 직접 보낸 그림이 있으면 그걸 쓴다
+            const file = `${draftId}-${b.imageNo}.png`;
+            fs.mkdirSync(USER_IMAGE_DIR, { recursive: true });
+            fs.writeFileSync(path.join(USER_IMAGE_DIR, file), png);
+            saveDraft(draftId, { ...now, userImages: { ...now.userImages, [b.imageNo]: { file, mime: 'image/png' } } });
+            drawn++;
+            console.log(`[${NAME}] 그림 ${b.imageNo}번을 그림: ${draftId}`);
+        } catch (err) {
+            console.error(`[${NAME}] 그림 ${b.imageNo}번 실패:`, err.message);
+            failed.push(`그림 ${b.imageNo}번: ${err.message}`);
+        }
+    }
+    const draft = loadDrafts()[draftId];
+    if (!draft) return;
+    delete draft.drawing;
+    saveDraft(draftId, draft);
+    const images = await buildDraftImages(draft);
+    if (card.channel.archived) await card.channel.setArchived(false); // 오래된 스레드는 열어야 고칠 수 있다
+    const sent = await card.edit({ ...draftPayload(draftId, draft, images), attachments: [] });
+    await attachHtml(sent, draft.post, images, draftId);
+    const lines = [];
+    if (drawn) lines.push(`🖼 그림 ${drawn}장을 그려 넣었어요. 초안 페이지를 이미 열어 뒀다면 **새로고침**해 주세요.\n마음에 안 드는 그림은 초안 카드에 "2번"처럼 번호를 적어 새 그림을 답장으로 보내면 바뀌어요.`);
+    if (failed.length) lines.push(`⚠️ 그리지 못한 그림이 있어요. 직접 그려 초안 카드에 답장으로 보내 주세요.\n${failed.join('\n')}`);
+    if (lines.length) await sent.reply({ content: lines.join('\n\n').slice(0, 1900), components: [new ActionRowBuilder().addComponents(openButton(draftId))] });
+}
+
 // 주제로 글을 써서 초안 카드를 올린다. related가 없으면 보관함에서 관련 기사를 찾는다.
 async function createDraft(channel, { topic, category = '경제', related = null, reason = '', requester, replyTo = null }) {
     // 일반 채널에서 부르면 오늘 스레드에 쓴다.
@@ -260,12 +303,15 @@ async function createDraft(channel, { topic, category = '경제', related = null
         const post = await writePost(topic, related, category);
         const images = await buildImages(post);
         const id = newId();
-        const draft = { post, reason, requester, channelId: channel.id };
+        const drawing = images.some((i) => i.scene && !i.png);
+        const draft = { post, reason, requester, channelId: channel.id, ...(drawing && { drawing }) };
         // 카드 메시지 ID를 같이 저장해, 카드에 답장으로 온 그림을 이 초안에 넣을 수 있게 한다.
         const sent = await channel.send(draftPayload(id, draft, images));
         await attachHtml(sent, post, images, id);
         saveDraft(id, { ...draft, messageId: sent.id });
         await working.delete().catch(() => {});
+        // 그림은 오래 걸리므로 초안을 먼저 보여 주고 뒤에서 그린다.
+        if (drawing) autoDraw(sent, id).catch((err) => console.error(`[${NAME}] 그림 넣기 실패:`, err.message));
     } catch (err) {
         console.error(`[${NAME}] 초안 작성 실패:`, err.message);
         await working.edit(`⚠️ 블로그 글을 만들지 못했어요: ${err.message}`.slice(0, 1900)).catch(() => {});
@@ -306,6 +352,16 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
         checkImageHost()
             .then(() => console.log(`[${NAME}] 사진 보관(GitHub blog-images) 연결 확인`))
             .catch((err) => console.error(`[${NAME}] 사진 보관(GitHub) 연결 실패:`, err.message));
+        checkCodex()
+            .then(() => console.log(`[${NAME}] 그림 그리기(Codex) 로그인 확인`))
+            .catch((err) => console.error(`[${NAME}] 그림 그리기(Codex)를 쓸 수 없음:`, err.message));
+        // 그리는 도중에 꺼졌던 초안은 이어서 그린다.
+        for (const [id, d] of Object.entries(loadDrafts()).filter(([, d]) => d.drawing && d.messageId)) {
+            client.channels.fetch(d.channelId)
+                .then((channel) => channel.messages.fetch(d.messageId))
+                .then((card) => autoDraw(card, id))
+                .catch((err) => console.error(`[${NAME}] 그림 이어 그리기 실패:`, err.message));
+        }
     });
 
     client.on('messageCreate', async (message) => {

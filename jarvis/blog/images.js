@@ -1,5 +1,5 @@
 // 블로그 사진 만들기: 제목 썸네일, 시세 차트, 핵심 수치 카드는 SVG로 그려 PNG로 바꾸고(@resvg/resvg-js, 윈도우 맑은 고딕),
-// 일러스트는 사용자가 ChatGPT에서 자기 캐릭터 그림체로 그려 넣는다 (이디스는 붙여 넣을 그림 요청문만 만든다). 뉴스 사진·남의 캡처는 쓰지 않는다.
+// 일러스트는 여기서 자리만 잡고, codexImage.js가 그리거나 사용자가 ChatGPT에서 그려 넣는다. 뉴스 사진·남의 캡처는 쓰지 않는다.
 const axios = require('axios');
 const { Resvg } = require('@resvg/resvg-js');
 
@@ -280,4 +280,4 @@ async function buildImages(post) {
     return images;
 }
 
-module.exports = { buildImages, thumbnailPng, chartPng, numbersPng, gptPromptAll, THUMB_COLORS };
+module.exports = { buildImages, thumbnailPng, chartPng, numbersPng, gptPromptAll, GPT_RULES, THUMB_COLORS };
