@@ -17,7 +17,7 @@ const { setBlogBotUserId } = require('./helperRef');
 const { collectNews } = require('./blog/newsArchive');
 const { suggestTopics, findRelatedNews, writePost, postToText, recordPost, postedToday, loadHistory } = require('./blog/writer');
 const { buildImages } = require('./blog/images');
-const { fetchBlogPosts, similarity, pickMyPosts } = require('./blog/naverRss');
+const { fetchBlogPosts, similarity } = require('./blog/naverRss');
 const { findOrCreateDailyThread } = require('../stock-bot/src/service/dailyThread');
 const { postToHtml } = require('./blog/render');
 const { uploadImages, checkImageHost } = require('./blog/imageHost');
@@ -258,11 +258,6 @@ async function createDraft(channel, { topic, category = '경제', related = null
             related = findRelatedNews(topic);
         }
         const post = await writePost(topic, related, category);
-        if (process.env.NAVER_BLOG_ID) {
-            post.myPosts = await fetchBlogPosts(process.env.NAVER_BLOG_ID)
-                .then((list) => pickMyPosts(list, post.title))
-                .catch((err) => { console.error(`[${NAME}] 내 글 목록 실패:`, err.message); return []; });
-        }
         const images = await buildImages(post);
         const id = newId();
         const draft = { post, reason, requester, channelId: channel.id };

@@ -83,12 +83,6 @@ function articleHtml(post, images) {
         parts.push(`<p style="${C};margin-top:22px;font-weight:bold">💬 댓글로 여러분 생각도 들려주세요</p>`);
         parts.push(`<p style="margin:28px 0 30px;border-top:1px solid #ddd"></p>`);
     }
-    if (post.myPosts?.length) {
-        // 내 블로그의 다른 글 (네이버 RSS에서 골라 넣음)
-        parts.push(`<p style="margin:0 0 10px;font-size:15px;font-weight:bold;color:#333">📌 함께 보면 좋은 글</p>`);
-        parts.push(...post.myPosts.map((p) => `<p style="margin:0 0 10px;border:1px solid #ddd;border-radius:8px;padding:12px 16px;background:#fafafa">📖 <a href="${esc(p.link)}" style="color:#1c7ed6;font-weight:bold;text-decoration:none">${esc(p.title)}</a></p>`));
-        parts.push(`<p style="margin:0 0 20px"></p>`);
-    }
     if (post.sources.length) {
         const links = post.sources.slice(0, 5).map((s) => `<a href="${esc(s.link)}" style="color:#1c7ed6">${esc(s.title)}</a> (${esc(s.source)})`).join('<br>');
         parts.push(`<p style="margin:30px 0 14px;font-size:13px;line-height:1.8;color:#888">참고 기사<br>${links}</p>`);
