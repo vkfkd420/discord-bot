@@ -65,6 +65,20 @@ function parseTopic(text) {
     return t;
 }
 
+// "부동산관련주제로 추천해줘" → "부동산". 분야·키워드 없이 추천만 부탁했으면 null(전 분야에서).
+function parseFocus(text) {
+    const t = String(text || '')
+        .replace(/추천\S*|실시간|속보|핫한|핫이슈|알아서|아무거나|블로그|포스팅|주제\S*|이슈\S*|관련\S*|분야\S*|쪽으로|(기사|뉴스|후보|글|거|것)(로|를|을|들|좀)?(?=\s|$)|에\s*대해\S*/g, ' ')
+        .replace(/(^|\s)(오늘의?|요즘|최근|지금|방금|다른|다시|새로운|새|좀|하나|하나만|몇\s*개|뭐|써|쓸|쓸?만한|괜찮은|부탁\S*|있어\S*|있을까\S*|좋은|재밌는|인기|뜨는|있는|[가-힣]*(해|써|골라|찾아|알려)?\s*(줘|주세요|줄래))(?=[\s.!?~]|$)/g, ' ')
+        .replace(/[.!?~]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    return t.length >= 2 ? t : null;
+}
+
+// "실시간 핫한 기사 추천해줘"처럼 지금 이슈를 물으면 최근 24시간 기사에서만 고른다.
+const wantsLive = (text) => /실시간|지금|방금|속보/.test(String(text || ''));
+
 // [초안 열기]: 자비스가 이 컴퓨터에서 띄우는 초안 화면 주소 (BLOG_PREVIEW_PORT, 기본 3939). 이 컴퓨터에서만 열린다.
 const PREVIEW_DIR = path.join(__dirname, 'data', 'blog-html');
 const PREVIEW_PORT = Number(process.env.BLOG_PREVIEW_PORT) || 3939;
@@ -85,7 +99,7 @@ const photoFiles = (images) => images.filter((i) => i.png).map((i) => new Attach
 // 사진을 먼저 올린 메시지에, 사진 주소를 건 HTML을 덧붙인다. [본문 복사] 한 번에 사진까지 들어간다.
 // 네이버는 붙여 넣은 사진 주소를 그대로 걸어 두므로, 만료되지 않는 GitHub(blog-images 브랜치) 주소를 쓴다.
 // 거기 올리지 못하면 디스코드 주소로 대신하고 알린다 (하루쯤 뒤 만료돼 네이버에서 사진이 깨짐).
-async function attachHtml(sent, post, images, draftId) {
+async function attachHtml(sent, post, images, draftId, drawing = false) {
     let urls;
     try {
         urls = await uploadImages(draftId, images);
@@ -95,7 +109,7 @@ async function attachHtml(sent, post, images, draftId) {
         await sent.channel.send('⚠️ 사진을 GitHub에 보관하지 못해 디스코드 주소로 넣었어요. 이 주소는 하루쯤 뒤 만료돼 네이버에서 사진이 깨질 수 있어요.').catch(() => {});
     }
     const withUrl = images.map((i) => ({ ...i, url: urls.get(i.name) || null }));
-    const page = postToHtml(post, withUrl);
+    const page = postToHtml(post, withUrl, { drawing });
     // [초안 열기]로 볼 수 있게 최신 HTML을 저장해 둔다 (그림을 넣을 때마다 덮어씀).
     fs.mkdirSync(PREVIEW_DIR, { recursive: true });
     fs.writeFileSync(path.join(PREVIEW_DIR, `${draftId}.html`), page);
@@ -166,22 +180,25 @@ async function threadFor(channel) {
 
 // 최근 이슈에서 주제 후보를 골라 번호 버튼과 함께 보여 준다. 고르면 그 주제로 초안을 쓴다.
 // 일반 채널에서 부르면 오늘 스레드 안에 올린다.
-async function sendSuggestions(channel, { requester, replyTo = null }) {
+// focus가 있으면 그 분야·키워드 안에서만 고른다.
+async function sendSuggestions(channel, { requester, replyTo = null, focus = null, live = false }) {
     const target = await threadFor(channel);
     if (target !== channel) {
         channel = target;
         replyTo = null;
     }
-    const working = await (replyTo ? replyTo.reply('🔎 요즘 이슈에서 블로그 주제를 고르는 중이에요…') : channel.send('🔎 오늘의 블로그 주제 후보를 고르는 중이에요…'));
+    const working = await (replyTo ? replyTo.reply(`🔎 요즘 ${focus ? `${focus} ` : ''}이슈에서 블로그 주제를 고르는 중이에요…`) : channel.send(`🔎 ${focus || '오늘의 블로그'} 주제 후보를 고르는 중이에요…`));
     try {
         await collectNews().catch((err) => console.error(`[${NAME}] 뉴스 수집 실패:`, err.message));
-        const topics = await suggestTopics();
+        // 최근에 보여 준 후보는 다시 내지 않는다.
+        const shown = Object.values(loadStore(SUGGEST_FILE)).slice(-5).flatMap((s) => s.topics.map((t) => t.topic));
+        const topics = await suggestTopics({ focus, shown, live });
         const sid = newId();
-        saveStore(SUGGEST_FILE, sid, { topics, requester });
+        saveStore(SUGGEST_FILE, sid, { topics, requester, focus, live });
         const lines = topics.map((t, i) => `**${i + 1}. ${t.topic}** — ${CATEGORY_EMOJI[t.category] || ''} ${t.category}\n　${t.reason}`);
         const embed = new EmbedBuilder()
             .setColor(0x7c5cff)
-            .setTitle('📋 블로그 주제 후보 (최근 3일 이슈)')
+            .setTitle(`📋 ${focus || '블로그'} 주제 후보 (최근 ${live ? '24시간' : focus ? '7일' : '3일'} 이슈)`.slice(0, 250))
             .setDescription(lines.join('\n').slice(0, 4000))
             .setFooter({ text: '번호를 누르면 그 주제로 초안을 써요' });
         await channel.send({ content: `<@${requester}>`, embeds: [embed], components: suggestionRows(sid, topics.length), allowedMentions: { users: [requester] } });
@@ -244,11 +261,33 @@ async function addUserImages(message, draftId, draft) {
         content: `🖼 그림 ${placed.join(', ')}번 자리에 넣었어요.${left.length ? ` (남은 자리: ${left.join(', ')}번)` : ' 이제 그림 자리가 다 찼어요.'}\n[초안 열기]를 눌러 [본문 복사] 후 네이버에 붙여 넣어 주세요.`,
         files: photoFiles(images),
         components: [new ActionRowBuilder().addComponents(openButton(draftId))],
-    }).then((sent) => attachHtml(sent, updated.post, images, draftId));
+    }).then((sent) => attachHtml(sent, updated.post, images, draftId, updated.drawing));
+}
+
+// 카드가 길어 눈에 안 띄므로 카드 바로 아래에 "그리는 중" 메시지를 따로 띄운다. 재시작 뒤 이어 그릴 때는 먼저 띄운 것을 쓴다.
+async function drawingNotice(card, draftId) {
+    const draft = loadDrafts()[draftId];
+    if (!draft) return null;
+    if (draft.noticeId) return card.channel.messages.fetch(draft.noticeId).catch(() => null);
+    const count = draft.post.blocks.filter((b) => b.type === 'illustration' && b.imageNo && !draft.userImages?.[b.imageNo]).length;
+    if (!count) return null;
+    const notice = await card.reply(`🎨 그림 ${count}장을 그리는 중이에요… (한 장에 1~2분)\n다 그리면 알려 드릴게요. 네이버에는 그다음에 넣어 주세요.`).catch(() => null);
+    const now = loadDrafts()[draftId];
+    if (notice && now) saveDraft(draftId, { ...now, noticeId: notice.id });
+    return notice;
+}
+
+async function autoDraw(card, draftId) {
+    const notice = await drawingNotice(card, draftId);
+    try {
+        await drawSlots(card, draftId);
+    } finally {
+        await notice?.delete().catch(() => {});
+    }
 }
 
 // 비어 있는 그림 자리를 Codex로 그려 초안 카드에 넣는다. 못 그린 자리는 지금처럼 직접 그려 넣게 남겨 둔다.
-async function autoDraw(card, draftId) {
+async function drawSlots(card, draftId) {
     const slots = loadDrafts()[draftId].post.blocks.filter((b) => b.type === 'illustration' && b.imageNo);
     const failed = [];
     let drawn = 0;
@@ -275,6 +314,7 @@ async function autoDraw(card, draftId) {
     const draft = loadDrafts()[draftId];
     if (!draft) return;
     delete draft.drawing;
+    delete draft.noticeId;
     saveDraft(draftId, draft);
     const images = await buildDraftImages(draft);
     if (card.channel.archived) await card.channel.setArchived(false); // 오래된 스레드는 열어야 고칠 수 있다
@@ -307,7 +347,7 @@ async function createDraft(channel, { topic, category = '경제', related = null
         const draft = { post, reason, requester, channelId: channel.id, ...(drawing && { drawing }) };
         // 카드 메시지 ID를 같이 저장해, 카드에 답장으로 온 그림을 이 초안에 넣을 수 있게 한다.
         const sent = await channel.send(draftPayload(id, draft, images));
-        await attachHtml(sent, post, images, id);
+        await attachHtml(sent, post, images, id, drawing);
         saveDraft(id, { ...draft, messageId: sent.id });
         await working.delete().catch(() => {});
         // 그림은 오래 걸리므로 초안을 먼저 보여 주고 뒤에서 그린다.
@@ -403,7 +443,7 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
             }
         }
         if (topic) await createDraft(channel, { topic, requester, replyTo });
-        else await sendSuggestions(channel, { requester, replyTo });
+        else await sendSuggestions(channel, { requester, replyTo, focus: parseFocus(text), live: wantsLive(text) });
     });
 
     client.on('interactionCreate', async (interaction) => {
@@ -416,14 +456,14 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
                     return;
                 }
                 const suggestion = loadStore(SUGGEST_FILE)[id];
-                if (!suggestion) {
+                if (!suggestion || suggestion.used) {
                     await interaction.reply({ content: '이미 고른 후보이거나 오래된 후보예요.', flags: MessageFlags.Ephemeral });
                     return;
                 }
-                saveStore(SUGGEST_FILE, id, null);
+                saveStore(SUGGEST_FILE, id, { ...suggestion, used: true }); // 같은 후보를 또 내지 않게 남겨 둔다
                 if (action === 'resuggest') {
                     await interaction.update({ content: '🔁 새 후보를 고르는 중이에요.', components: suggestionRows(id, suggestion.topics.length, true) });
-                    await sendSuggestions(interaction.channel, { requester: interaction.user.id });
+                    await sendSuggestions(interaction.channel, { requester: interaction.user.id, focus: suggestion.focus, live: suggestion.live });
                     return;
                 }
                 const chosen = suggestion.topics[Number(index)];
@@ -521,4 +561,4 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
     return client;
 }
 
-module.exports = { startBlogBot, parseTopic };
+module.exports = { startBlogBot, parseTopic, parseFocus, wantsLive };

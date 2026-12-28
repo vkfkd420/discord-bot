@@ -67,6 +67,29 @@ async function fetchCategoryNews() {
     return results.flat();
 }
 
+// 사용자가 말한 분야·키워드로 최근 기사를 검색한다. 실패하면 빈 목록 (보관함 기사만으로 고른다).
+async function searchNews(query) {
+    try {
+        const feed = await parser.parseURL(`https://news.google.com/rss/search?q=${encodeURIComponent(`${query} when:${KEEP_DAYS}d`)}&hl=ko&gl=KR&ceid=KR:ko`);
+        return feed.items.slice(0, 100).map((it) => {
+            const m = String(it.title || '').match(/^(.*) - ([^-]+)$/);
+            const at = Date.parse(it.pubDate || '');
+            return {
+                title: (m ? m[1] : it.title || '').trim(),
+                summary: '',
+                link: it.link || '',
+                source: m ? m[2].trim() : '',
+                region: 'kr',
+                category: query,
+                publishedAt: new Date(Number.isNaN(at) ? Date.now() : at).toISOString(),
+            };
+        });
+    } catch (err) {
+        console.error(`[블로그 뉴스] "${query}" 검색 실패:`, err.message);
+        return [];
+    }
+}
+
 // 지금 피드를 받아 보관함에 더하고, 7일 지난 기사는 뺀다. 더한 건수를 돌려준다.
 async function collectNews() {
     const [{ kr, us }, byCategory] = await Promise.all([
@@ -104,4 +127,4 @@ function recentNews(days = KEEP_DAYS) {
         .sort((a, b) => publishedAt(b) - publishedAt(a));
 }
 
-module.exports = { collectNews, recentNews };
+module.exports = { collectNews, recentNews, searchNews };

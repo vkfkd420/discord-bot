@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { runClaudeText } = require('../claudeCli');
-const { recentNews } = require('./newsArchive');
+const { recentNews, searchNews } = require('./newsArchive');
 
 const HISTORY_FILE = path.join(__dirname, '..', 'data', 'blog-posts.json');
 const MAX_TOPIC_NEWS = 500; // 주제 고를 때 넘기는 기사 제목 수 (최신순)
@@ -55,30 +55,50 @@ const SUGGEST_DAYS = 3; // 주제 후보는 최근 3일 이슈에서
 const SUGGEST_COUNT = 8;
 const CATEGORIES = ['경제', '부동산', 'IT·테크', '연예', '스포츠', '사회', '생활·건강'];
 
-const SUGGEST_PROMPT = `당신은 네이버 블로그 편집자입니다. 최근 ${SUGGEST_DAYS}일 뉴스 제목 목록에서 블로그 글로 쓰기 좋은 주제 후보 ${SUGGEST_COUNT}개를 고릅니다.
+// focus(사용자가 말한 분야·키워드)가 있으면 그 안에서만 고른다.
+const suggestPrompt = (focus) => `당신은 네이버 블로그 편집자입니다. 최근 뉴스 제목 목록에서 블로그 글로 쓰기 좋은 주제 후보 ${SUGGEST_COUNT}개를 고릅니다.
 
 기준:
 - 여러 매체에 걸쳐 반복해서 다뤄진, 지금 사람들이 많이 궁금해할 이슈를 고릅니다 (한 번 나온 단신은 피함).
 - 한 편의 글로 정리할 수 있는 크기로 잡습니다 (너무 넓은 "증시 동향"·"연예계 소식"은 피함).
-- 분야가 골고루 섞이게 합니다. 분야는 ${CATEGORIES.join(', ')} 중 하나. 경제·부동산은 2~3개, 나머지 분야에서 1개씩 정도.
+${focus
+        ? `- 사용자가 "${focus}" 관련 주제를 원합니다. 모든 후보를 "${focus}"와 직접 관련된 것으로만 고르고, 서로 다른 이야기로 나눕니다. 맞는 것이 적으면 개수를 줄입니다. category는 ${CATEGORIES.join(', ')} 중 가장 가까운 것.`
+        : `- 분야가 골고루 섞이게 합니다. 분야는 ${CATEGORIES.join(', ')} 중 하나. 경제·부동산은 2~3개, 나머지 분야에서 1개씩 정도.`}
 - 정치 공방·사건사고·특정인 비방처럼 논란이 큰 주제는 피합니다.
 - "최근에 쓴 주제"와 겹치지 않게 합니다.
+- "이미 보여 준 후보"와 같은 이야기는 표현만 바꿔 다시 내지 말고, 다른 이야기를 고릅니다.
 - 인기순(가장 핫한 것부터)으로 정렬합니다.
 
 JSON만 출력합니다: {"topics": [{"topic": "주제 (20자 이내)", "category": "분야", "reason": "왜 지금 핫한지 한 문장 (30자 이내)", "newsIds": [관련 기사 번호들, 최대 ${MAX_RELATED}개]}]}`;
 
+// focus와 관련된 최근 7일 기사: 그 분야 기사 + 제목에 그 말이 든 기사 + 뉴스 검색 결과
+async function focusNews(focus) {
+    const words = focus.toLowerCase().split(/[\s,·/]+/).filter((w) => w.length >= 2);
+    const category = CATEGORIES.find((c) => c.toLowerCase().split('·').some((part) => focus.toLowerCase().includes(part)));
+    const kept = recentNews().filter((n) => n.category === category || words.some((w) => n.title.toLowerCase().includes(w)));
+    const seen = new Set();
+    return [...await searchNews(focus), ...kept]
+        .filter((n) => n.title && !seen.has(n.title) && seen.add(n.title))
+        .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+}
+
 // 최근 이슈에서 주제 후보를 고른다. [{ topic, category, reason, related: [기사] }]
-async function suggestTopics() {
-    const news = recentNews(SUGGEST_DAYS).slice(0, MAX_TOPIC_NEWS);
-    if (news.length < 10) throw new Error(`모인 뉴스가 ${news.length}건뿐이라 주제를 고를 수 없어요. 뉴스가 더 쌓인 뒤 다시 시도해 주세요.`);
+// focus: 사용자가 말한 분야·키워드 (없으면 전 분야), shown: 이미 보여 준 후보 이름들, live: 최근 24시간 기사만
+async function suggestTopics({ focus = null, shown = [], live = false } = {}) {
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const news = (focus ? await focusNews(focus) : recentNews(SUGGEST_DAYS))
+        .filter((n) => !live || n.publishedAt >= dayAgo)
+        .slice(0, MAX_TOPIC_NEWS);
+    if (news.length < (focus ? 3 : 10)) throw new Error(`모인 뉴스가 ${news.length}건뿐이라 주제를 고를 수 없어요. 뉴스가 더 쌓인 뒤 다시 시도해 주세요.`);
     const recentTopics = loadHistory().slice(-10).map((p) => p.topic);
     const prompt = [
         `최근에 쓴 주제: ${recentTopics.length ? recentTopics.join(', ') : '(없음)'}`,
+        `이미 보여 준 후보: ${shown.length ? shown.join(', ') : '(없음)'}`,
         '',
         '뉴스 목록:',
         ...news.map(newsLine),
     ].join('\n');
-    const data = extractJson(await runClaudeText(prompt, SUGGEST_PROMPT, { timeoutMs: TIMEOUT_MS }));
+    const data = extractJson(await runClaudeText(prompt, suggestPrompt(focus), { timeoutMs: TIMEOUT_MS }));
     const topics = (Array.isArray(data?.topics) ? data.topics : [])
         .filter((t) => t?.topic)
         .slice(0, SUGGEST_COUNT)

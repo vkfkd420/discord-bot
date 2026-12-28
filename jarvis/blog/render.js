@@ -22,7 +22,7 @@ const P = 'margin:0 0 22px;font-size:16px;line-height:1.9;color:#333';
 function imageHtml(img) {
     if (!img) return '';
     if (img.gptPrompt) {
-        return `<p style="${P};border:2px dashed #7c5cff;padding:14px;color:#7c5cff;text-align:center">🎨 그림 ${img.no} 자리${img.caption ? `<br><span style="font-size:13px">(${esc(img.caption)})</span>` : ''}</p>`;
+        return `<p style="${P};border:2px dashed #7c5cff;padding:14px;color:#7c5cff;text-align:center">🎨 그림 ${img.no} 자리${img.drawing ? ' — 그리는 중이에요…' : ''}${img.caption ? `<br><span style="font-size:13px">(${esc(img.caption)})</span>` : ''}</p>`;
     }
     if (!img.png) {
         return `<p style="${P};border:2px dashed ${RED};padding:14px;color:${RED}">📷 사진 ${img.no} 자리 — ${esc(img.missing || img.caption)}</p>`;
@@ -121,7 +121,24 @@ function photoButtonsHtml(images) {
   <span style="margin-left:10px;color:#adb5bd">사진이 빠졌거나 "📷 사진 N" 표시가 있으면 그 자리에 Ctrl+V</span></div>`;
 }
 
-function postToHtml(post, images) {
+// 그림을 그리는 동안 보여 줄 안내. 5초마다 이 주소를 다시 읽어, 그림이 들어간 새 초안이 저장되면 저절로 새로고침한다.
+// (디스코드에 첨부된 파일로 열었을 때는 다시 읽을 주소가 없어 안내만 보인다)
+function drawingHtml() {
+    return `<div id="drawing" style="max-width:760px;margin:24px auto 0;background:#f3f0ff;padding:16px 28px;border:2px solid #7c5cff;box-sizing:content-box;color:#5f3dc4;font-size:15px;line-height:1.7">
+  <b>🎨 그림을 그리는 중이에요</b> (한 장에 1분쯤)<br>다 그리면 이 페이지가 저절로 새로고침돼요. 네이버에는 그다음에 넣어 주세요.
+</div>
+<script>
+if(location.protocol==='http:')setInterval(function(){
+  fetch(location.href,{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
+    if(t.trim().endsWith('</html>')&&t.indexOf('<div id="drawing"')<0)location.reload();
+  }).catch(function(){});
+},5000);
+</script>`;
+}
+
+// drawing: 이디스가 빈 그림 자리를 그리는 중이면 true
+function postToHtml(post, allImages, { drawing = false } = {}) {
+    const images = allImages.map((i) => (drawing && i.gptPrompt ? { ...i, drawing } : i));
     return `<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><title>${esc(post.title)}</title></head>
 <body style="margin:0;background:#f1f3f5;font-family:'Malgun Gothic',sans-serif">
@@ -140,7 +157,7 @@ function postToHtml(post, images) {
   <div id="tags" style="margin-top:6px;font-size:15px;color:#1c7ed6">${post.tags.map((t) => `#${esc(t)}`).join(' ')}</div>
   <button onclick="copyText(document.getElementById('tags').innerText,this)" style="margin-top:8px;background:#1c7ed6;color:#fff;border:0;padding:6px 14px;font-weight:bold;cursor:pointer">태그 복사</button>` : ''}
 </div>
-${gptPromptsHtml(images)}
+${drawing ? drawingHtml() : gptPromptsHtml(images)}
 <div id="post" style="max-width:760px;margin:24px auto;background:#fff;padding:40px 48px">
 ${articleHtml(post, images)}
 </div>

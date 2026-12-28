@@ -9,7 +9,7 @@ const blogEnabled = Boolean(process.env.EDITH_DISCORD_TOKEN);
 
 const BLOG_TOOL = {
     name: 'handoff_to_blog',
-    description: '이디스에게 네이버 블로그 글쓰기를 넘깁니다. 사용자가 블로그 글을 써 달라고 하면 쓰세요. 주제를 말했으면 task에 그 주제를, 주제 없이 "알아서/핫한 주제로"라면 task에 "핫한 주제로 써줘"를 넣으세요. 이디스가 초안 카드를 올리고, 네이버 게시는 사용자가 직접 합니다. 넘긴 뒤에는 넘겼다고만 짧게 답하세요.',
+    description: '이디스에게 네이버 블로그 글쓰기를 넘깁니다. 사용자가 블로그 글을 써 달라고 하면 쓰세요. 주제를 말했으면 task에 그 주제를, 주제 없이 "알아서/핫한 주제로"라면 task에 "핫한 주제로 써줘"를, 분야만 말하며 주제 추천을 원하면 "부동산 주제 추천해줘"처럼 분야를 살려 넣으세요. 이디스가 초안 카드를 올리고, 네이버 게시는 사용자가 직접 합니다. 넘긴 뒤에는 넘겼다고만 짧게 답하세요.',
     input_schema: {
         type: 'object',
         properties: { task: { type: 'string', description: '블로그 주제 (예: "FOMC 금리 결정") 또는 "핫한 주제로 써줘"' } },
