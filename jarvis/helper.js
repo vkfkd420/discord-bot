@@ -9,6 +9,7 @@ const { getEnabledModules } = require('./modules');
 const { setHelperUserId } = require('./helperRef');
 const confirm = require('./confirm');
 const worklogCard = require('./worklogCard');
+const office = require('./office/status');
 const devIssueCommand = require('../stock-bot/src/commands/devissue');
 const { CARD_BUTTON_PREFIX } = require('../stock-bot/src/ui/devIssueView');
 
@@ -73,12 +74,14 @@ function startHelperBot({ jarvisClient, allowedUserIds }) {
 
         await message.react('✅').catch(() => {});
         await message.channel.sendTyping().catch(() => {});
+        const job = office.startJob('friday', 'desk', `일하는 중: ${office.short(text, 25)}`);
         try {
             const { reply, afterReply } = await runCliAgent(
                 text,
                 { userId: requester, channelId: message.channel.id, systemPrompt: HELPER_PROMPT, modules: MODULE_NAMES },
                 [],
             );
+            job.end('맡은 일을 마쳤어요');
             const chunks = splitMessage(reply);
             const first = await message.reply(chunks[0]);
             for (const chunk of chunks.slice(1)) await message.channel.send(chunk);
@@ -88,6 +91,7 @@ function startHelperBot({ jarvisClient, allowedUserIds }) {
                 await afterReply(target).catch((err) => console.error(`[${helperConfig.name}] 카드 전송 실패:`, err.message));
             }
         } catch (err) {
+            job.end('맡은 일을 하지 못했어요');
             console.error(`[${helperConfig.name}] 처리 실패:`, err.message);
             await message.react('⚠️').catch(() => {});
             await message.reply(`오류가 발생했어요: ${err.message}`).catch(() => {});

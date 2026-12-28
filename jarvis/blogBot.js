@@ -22,6 +22,7 @@ const { findOrCreateDailyThread } = require('../stock-bot/src/service/dailyThrea
 const { postToHtml } = require('./blog/render');
 const { uploadImages, checkImageHost } = require('./blog/imageHost');
 const { drawIllustration, checkCodex } = require('./blog/codexImage');
+const office = require('./office/status');
 
 const NAME = '이디스';
 const BUTTON_PREFIX = 'blog:';
@@ -188,11 +189,13 @@ async function sendSuggestions(channel, { requester, replyTo = null, focus = nul
         replyTo = null;
     }
     const working = await (replyTo ? replyTo.reply(`🔎 요즘 ${focus ? `${focus} ` : ''}이슈에서 블로그 주제를 고르는 중이에요…`) : channel.send(`🔎 ${focus || '오늘의 블로그'} 주제 후보를 고르는 중이에요…`));
+    const job = office.startJob('edith', 'news', `${focus ? `${office.short(focus, 15)} ` : ''}기사 찾는 중…`);
     try {
         await collectNews().catch((err) => console.error(`[${NAME}] 뉴스 수집 실패:`, err.message));
         // 최근에 보여 준 후보는 다시 내지 않는다.
         const shown = Object.values(loadStore(SUGGEST_FILE)).slice(-5).flatMap((s) => s.topics.map((t) => t.topic));
         const topics = await suggestTopics({ focus, shown, live });
+        job.end(`주제 후보 ${topics.length}개를 골랐어요`);
         const sid = newId();
         saveStore(SUGGEST_FILE, sid, { topics, requester, focus, live });
         const lines = topics.map((t, i) => `**${i + 1}. ${t.topic}** — ${CATEGORY_EMOJI[t.category] || ''} ${t.category}\n　${t.reason}`);
@@ -204,6 +207,7 @@ async function sendSuggestions(channel, { requester, replyTo = null, focus = nul
         await channel.send({ content: `<@${requester}>`, embeds: [embed], components: suggestionRows(sid, topics.length), allowedMentions: { users: [requester] } });
         await working.delete().catch(() => {});
     } catch (err) {
+        job.end('주제 후보를 고르지 못했어요');
         console.error(`[${NAME}] 주제 추천 실패:`, err.message);
         await working.edit(`⚠️ 주제 후보를 고르지 못했어요: ${err.message}`.slice(0, 1900)).catch(() => {});
     }
@@ -255,6 +259,7 @@ async function addUserImages(message, draftId, draft) {
     }
     const updated = { ...draft, userImages };
     saveDraft(draftId, updated);
+    office.note('edith', `보내 주신 그림 ${placed.length}장을 넣었어요`);
     const images = await buildDraftImages(updated);
     const left = slots.filter((n) => !userImages[n]);
     await message.reply({
@@ -278,23 +283,26 @@ async function drawingNotice(card, draftId) {
 }
 
 async function autoDraw(card, draftId) {
+    const job = office.startJob('edith', 'draw', '그림 그릴 준비 중…');
     const notice = await drawingNotice(card, draftId);
     try {
-        await drawSlots(card, draftId);
+        await drawSlots(card, draftId, job);
     } finally {
+        job.end();
         await notice?.delete().catch(() => {});
     }
 }
 
 // 비어 있는 그림 자리를 Codex로 그려 초안 카드에 넣는다. 못 그린 자리는 지금처럼 직접 그려 넣게 남겨 둔다.
-async function drawSlots(card, draftId) {
+async function drawSlots(card, draftId, job) {
     const slots = loadDrafts()[draftId].post.blocks.filter((b) => b.type === 'illustration' && b.imageNo);
     const failed = [];
     let drawn = 0;
-    for (const b of slots) {
+    for (const [i, b] of slots.entries()) {
         const before = loadDrafts()[draftId];
         if (!before) return; // 그리는 사이 취소했거나 다시 쓴 초안
         if (before.userImages?.[b.imageNo]) continue;
+        job.set('draw', `그림 그리는 중 (${i + 1}/${slots.length})`, i + 1, slots.length);
         try {
             const png = await drawIllustration(b.prompt, GPT_RULES);
             const now = loadDrafts()[draftId];
@@ -311,6 +319,7 @@ async function drawSlots(card, draftId) {
             failed.push(`그림 ${b.imageNo}번: ${err.message}`);
         }
     }
+    job.end(failed.length ? `그림 ${drawn}장을 그렸고 ${failed.length}장은 못 그렸어요` : drawn && `그림 ${drawn}장을 완성했어요`);
     const draft = loadDrafts()[draftId];
     if (!draft) return;
     delete draft.drawing;
@@ -335,11 +344,13 @@ async function createDraft(channel, { topic, category = '경제', related = null
         replyTo = null;
     }
     const working = await (replyTo ? replyTo.reply(`✍️ "${topic}" 블로그 글을 쓰는 중이에요… (1분 안팎)`) : channel.send(`✍️ "${topic}" 블로그 글을 쓰는 중이에요… (1분 안팎)`));
+    const job = office.startJob('edith', related ? 'desk' : 'news', '자료 찾는 중…');
     try {
         if (!related) {
             await collectNews().catch((err) => console.error(`[${NAME}] 뉴스 수집 실패:`, err.message));
             related = findRelatedNews(topic);
         }
+        job.set('desk', `글 쓰는 중: ${office.short(topic, 25)}`);
         const post = await writePost(topic, related, category);
         const images = await buildImages(post);
         const id = newId();
@@ -349,20 +360,29 @@ async function createDraft(channel, { topic, category = '경제', related = null
         const sent = await channel.send(draftPayload(id, draft, images));
         await attachHtml(sent, post, images, id, drawing);
         saveDraft(id, { ...draft, messageId: sent.id });
+        job.end('블로그 초안을 다 썼어요');
         await working.delete().catch(() => {});
         // 그림은 오래 걸리므로 초안을 먼저 보여 주고 뒤에서 그린다.
         if (drawing) autoDraw(sent, id).catch((err) => console.error(`[${NAME}] 그림 넣기 실패:`, err.message));
     } catch (err) {
+        job.end('블로그 초안을 쓰지 못했어요');
         console.error(`[${NAME}] 초안 작성 실패:`, err.message);
         await working.edit(`⚠️ 블로그 글을 만들지 못했어요: ${err.message}`.slice(0, 1900)).catch(() => {});
     }
 }
 
 // [초안 열기] 주소를 이 컴퓨터(127.0.0.1)에서만 열어 준다. /blog/{초안 ID} → 저장해 둔 최신 초안 HTML.
+// /office → 봇들이 일하는 모습을 보여 주는 사무실 화면, /office/state → 그 화면이 읽는 지금 상태.
 function startPreviewServer() {
     const server = http.createServer((req, res) => {
-        const m = /^\/blog\/([a-z0-9]{6,12})$/.exec(req.url.split('?')[0]);
-        const file = m && path.join(PREVIEW_DIR, `${m[1]}.html`);
+        const url = req.url.split('?')[0];
+        if (url === '/office/state') {
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify(office.snapshot()));
+            return;
+        }
+        const m = /^\/blog\/([a-z0-9]{6,12})$/.exec(url);
+        const file = url === '/office' ? path.join(__dirname, 'office', 'office.html') : m && path.join(PREVIEW_DIR, `${m[1]}.html`);
         if (!file || !fs.existsSync(file)) {
             res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
             res.end('초안을 찾지 못했어요. 오래됐거나 아직 만들어지는 중이에요.');
@@ -517,6 +537,7 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
                     .sort((a, b) => b.score - a.score)[0];
                 const matched = best && best.score >= 0.35 ? best : null;
                 recordPost({ topic: matched ? matched.d.post.topic : p.title, title: p.title, style: matched?.d.post.style, link: p.link, at: p.at });
+                office.note('edith', `네이버에 올라온 글을 확인했어요: ${p.title}`);
                 console.log(`[${NAME}] 네이버에 올라온 글 확인: ${p.title}${matched ? ' (초안과 연결)' : ''}`);
                 if (!matched) continue;
                 saveDraft(matched.id, null);
@@ -531,7 +552,11 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
 
     // 뉴스를 1시간마다 모아 7일치를 쌓는다 (켜질 때도 한 번).
     const collect = () => collectNews()
-        .then((n) => n && console.log(`[${NAME}] 뉴스 ${n}건 보관`))
+        .then((n) => {
+            if (!n) return;
+            console.log(`[${NAME}] 뉴스 ${n}건 보관`);
+            office.note('edith', `새 뉴스 ${n}건을 모아 뒀어요`);
+        })
         .catch((err) => console.error(`[${NAME}] 뉴스 수집 실패:`, err.message));
     cron.schedule('5 * * * *', collect, { timezone: 'Asia/Seoul' });
     collect();

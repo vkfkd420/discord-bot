@@ -25,6 +25,7 @@ const { sendBriefingToChannel } = require('../stock-bot/src/service/briefingDeli
 const { sendConfirm } = require('./confirm');
 const { sendWorklogCard } = require('./worklogCard');
 const { getHelperUserId, getBlogBotUserId } = require('./helperRef');
+const office = require('./office/status');
 const helperConfig = require('./helper.config');
 
 // 한 답변에 카드가 너무 많이 붙지 않게 한다.
@@ -110,6 +111,7 @@ async function sendHandoff(message, { task, target }) {
     if (!helperId) {
         return message.reply(`⚠️ ${target === 'blog' ? '이디스' : helperConfig.name} 연결이 아직 안 돼서 넘기지 못했어요.`);
     }
+    office.handoff(target === 'blog' ? 'edith' : 'friday');
     return message.reply({
         content: `<@${helperId}> 📨 <@${message.author.id}>님 요청
 ${task}`.slice(0, 1900),

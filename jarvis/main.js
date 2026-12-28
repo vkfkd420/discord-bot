@@ -13,6 +13,7 @@ const confirm = require('./confirm');
 const worklogCard = require('./worklogCard');
 const { startHelperBot } = require('./helper');
 const { startBlogBot } = require('./blogBot');
+const office = require('./office/status');
 
 // 자비스(Claude 구독 비서)를 실행한다 (주식봇 stock-bot/src/index.js와 별개).
 // 개인 구독을 쓰므로 허용한 사용자만 응답하게 한다.
@@ -39,6 +40,20 @@ process.on('exit', stopModules);
 process.on('SIGINT', () => process.exit(0));
 process.on('SIGTERM', () => process.exit(0));
 
+// 답을 준비하는 동안 사무실 화면(office/)에 일하는 모습으로 보이게 한다.
+async function jarvisAgent(text, context = {}, history) {
+    const title = context.scheduled && /^\[예약 작업 "(.*?)" 자동 실행\]/.exec(text)?.[1];
+    const job = office.startJob('jarvis', 'desk', title ? `예약 작업 하는 중: ${office.short(title, 25)}` : '답변 준비하는 중…');
+    try {
+        const result = await runCliAgent(text, context, history);
+        job.end(title ? `예약 작업 "${title}"을(를) 마쳤어요` : '질문에 답했어요');
+        return result;
+    } catch (err) {
+        job.end(title ? `예약 작업 "${title}"을(를) 하지 못했어요` : '질문에 답하지 못했어요');
+        throw err;
+    }
+}
+
 async function main() {
     const modules = getEnabledModules();
     console.log(`🧩 자비스 모듈: ${modules.map((m) => m.label).join(', ') || '(없음)'}`);
@@ -52,7 +67,7 @@ async function main() {
     const client = startAssistantBot({
         token: process.env.JARVIS_DISCORD_TOKEN,
         tokenName: 'JARVIS_DISCORD_TOKEN',
-        agent: runCliAgent,
+        agent: jarvisAgent,
         allowedUserIds,
         label: 'Claude 구독 비서',
         greeting: '네, 말씀하세요!',
@@ -74,7 +89,7 @@ async function main() {
 
     // 대화로 등록한 예약 작업(modules/schedule.js)을 실행한다. 예약 모듈을 끈 경우에는 돌리지 않는다.
     if (modules.some((m) => m.name === 'schedule')) {
-        client.once('ready', () => startScheduleRunner(client, runCliAgent));
+        client.once('ready', () => startScheduleRunner(client, jarvisAgent));
     }
 
     // 이슈 카드 ◀ ▶ 넘김 버튼 (자동 게시·자비스 답변 카드 공통, 주식봇 index.js와 같은 처리)

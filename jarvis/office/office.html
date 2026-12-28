@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>민사이공 사무실</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.1/dist/galmuri.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: #221f2e; color: #f3ead8; font: 14px/1.5 Galmuri11, 'Malgun Gothic', sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 14px; }
+  h1 { font-size: 22px; margin: 0; color: #ffd84d; }
+  header span { color: #a9a1bd; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 18px; align-items: start; }
+  #stage { position: relative; overflow: hidden; border: 4px solid #0f0d17; margin: 0 auto; }
+  canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  .bubble { position: absolute; left: 0; top: 0; max-width: 210px; width: max-content; padding: 5px 9px; background: #fffdf4; color: #221f2e; border: 2px solid #221f2e; font-size: 12px; line-height: 1.4; word-break: keep-all; pointer-events: none; }
+  .bubble[hidden] { display: none; }
+  .tag { position: absolute; left: 0; top: 0; padding: 0 5px; font-size: 11px; line-height: 16px; color: #fff; pointer-events: none; }
+  aside { display: grid; gap: 16px; }
+  .bot { display: grid; grid-template-columns: 10px 1fr; gap: 0 10px; padding: 7px 0; border-bottom: 1px solid #3b364d; }
+  .bot i { grid-row: 1 / 3; }
+  .bot small { color: #bdb5cf; font-size: 12px; }
+  h2 { font-size: 14px; margin: 0 0 6px; color: #ffd84d; }
+  #log { list-style: none; margin: 0; padding: 0; height: 200px; overflow: auto; font-size: 12px; }
+  #log li { padding: 3px 0; color: #d8d0e6; }
+  #log time { color: #8f86a8; margin-right: 6px; }
+  @media (max-width: 860px) { body { padding: 12px; } main { grid-template-columns: minmax(0, 1fr); } .bubble { font-size: 11px; max-width: 150px; } }
+</style>
+</head>
+<body>
+<header><h1>민사이공 사무실</h1><span id="conn">연결하는 중…</span></header>
+<main>
+  <section>
+    <div id="stage"><canvas id="c" width="320" height="192"></canvas></div>
+  </section>
+  <aside>
+    <div><h2>지금 하는 일</h2><div id="bots"></div></div>
+    <div><h2>작업 기록</h2><ul id="log"></ul></div>
+  </aside>
+</main>
+<script>
+const W = 320, H = 192, CELL = 8;
+const $ = id => document.getElementById(id);
+const g = $('c').getContext('2d');
+const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
+
+// ── 자리: x, y는 발 위치, face는 도착해서 보는 방향 ──
+const SPOTS = {
+  jarvisDesk: [44, 98, 'up'], fridayDesk: [116, 98, 'up'], edithDesk: [188, 98, 'up'],
+  news: [240, 92, 'up'], easel: [284, 100, 'up'],
+  sofaL: [36, 164, 'down'], sofaR: [60, 164, 'down'], coffee: [284, 172, 'up'],
+  toEdith: [212, 100, 'left'], toFriday: [140, 100, 'left'], window: [76, 116, 'up'], plant: [228, 180, 'down'],
+};
+// 지나갈 수 없는 가구 [x, y, w, h]
+const BLOCKS = [[0, 0, 320, 64], [16, 64, 56, 24], [88, 64, 56, 24], [160, 64, 56, 24], [224, 64, 32, 16],
+  [268, 64, 32, 24], [16, 140, 64, 24], [144, 140, 40, 24], [264, 136, 48, 24], [0, 168, 16, 24], [240, 168, 16, 24]];
+const COLS = W / CELL, ROWS = H / CELL;
+const blocked = (c, r) => c < 1 || r < 1 || c >= COLS - 1 || r >= ROWS ||
+  BLOCKS.some(([x, y, w, h]) => c * CELL + 4 > x && c * CELL + 4 < x + w && r * CELL + 4 > y && r * CELL + 4 < y + h);
+
+// 꺾는 횟수가 적은 길 찾기
+function findPath(fx, fy, tx, ty) {
+  const s = [Math.floor(fx / CELL), Math.floor(fy / CELL)], t = [Math.floor(tx / CELL), Math.floor(ty / CELL)];
+  const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], best = new Map(), open = [{ c: s[0], r: s[1], d: -1, cost: 0, prev: null }];
+  while (open.length) {
+    let m = 0;
+    for (let i = 1; i < open.length; i++) if (open[i].cost < open[m].cost) m = i;
+    const n = open.splice(m, 1)[0];
+    if (n.c === t[0] && n.r === t[1]) {
+      const cells = [];
+      for (let p = n; p.prev; p = p.prev) cells.unshift([p.c * CELL + 4, p.r * CELL + 4]);
+      cells.push([tx, ty]);
+      return cells;
+    }
+    const key = `${n.c},${n.r},${n.d}`;
+    if (best.has(key)) continue;
+    best.set(key, 1);
+    D.forEach(([dc, dr], d) => {
+      const c = n.c + dc, r = n.r + dr;
+      if (blocked(c, r) && !(c === t[0] && r === t[1])) return;
+      open.push({ c, r, d, cost: n.cost + 1 + (n.d >= 0 && n.d !== d ? 2 : 0), prev: n });
+    });
+  }
+  return [[tx, ty]];
+}
+
+// ── 캐릭터 ──
+const HEAD = {
+  down: ['...HHHHHH...', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHSSSSSSHH.', '.HSSSSSSSSH.', '.HSESSSSESH.', '.HSESSSSESH.', '..SSSSSSSS..', '...SSSSSS...'],
+  up: ['...HHHHHH...', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '..HHHHHHHH..', '...SSSSSS...'],
+  right: ['...HHHHHH...', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHHHSSSSS..', '.HHHSSSSSS..', '.HHHSSSESS..', '.HHSSSSESS..', '..HSSSSSS...', '...SSSSS....'],
+};
+const ROBOT = {
+  down: ['.....VV.....', '.....HH.....', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HKKKKKKKKH.', '.HKVVKKVVKH.', '.HKVVKKVVKH.', '.HKKKKKKKKH.', '..HHHHHHHH..'],
+  up: ['.....VV.....', '.....HH.....', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '.HHHKKKKHHH.', '.HHHHHHHHHH.', '.HHHKKKKHHH.', '..HHHHHHHH..'],
+  right: ['.....VV.....', '.....HH.....', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHHHKKKKKK.', '.HHHHKKVVKK.', '.HHHHKKVVKK.', '.HHHHKKKKKK.', '..HHHHHHHH..'],
+};
+const BODY = {
+  down: ['..BBBWWBBB..', '.BBBBTTBBBB.', '.BBBBTTBBBB.', '.SBBBBBBBBS.', '..BBBBBBBB..'],
+  up: ['..BBBBBBBB..', '.BBBBBBBBBB.', '.BBBBBBBBBB.', '.SBBBBBBBBS.', '..BBBBBBBB..'],
+  right: ['...BBBBBW...', '...BBDDBB...', '...BBDDBB...', '...BBSSBB...', '...BBBBBB...'],
+};
+const LEGS = {
+  front: [['..LLLLLLLL..', '..LLL..LLL..', '..KKK..KKK..'], ['..LLLLLLLL..', '..KKK..LLL..', '.......KKK..'], ['..LLLLLLLL..', '..LLL..KKK..', '..KKK.......']],
+  side: [['...LLLLLL...', '....LLLL....', '....KKKKK...'], ['...LLLLLL...', '..LLL..LLL..', '..KK...KKK..'], ['...LLLLLL...', '....LLLL....', '....KKKKK...']],
+};
+const BOTS = {
+  jarvis: { name: '자비스', color: '#3f7fc4', desk: 'jarvisDesk', robot: true, pal: { H: '#c3cedb', V: '#5fe6ff', S: '#c3cedb', B: '#2f4f86', D: '#24406f', T: '#c23b4a', L: '#28304a' } },
+  friday: { name: '프라이데이', color: '#3c8f5f', desk: 'fridayDesk', pal: { H: '#c8582c', S: '#f6cfa8', B: '#3c9a68', D: '#2d7a51', T: '#ffe9a8', L: '#4a4f66' } },
+  edith: { name: '이디스', color: '#8a55b5', desk: 'edithDesk', pal: { H: '#3a2c4d', S: '#f3c7a5', B: '#9a62c4', D: '#7c4ba2', T: '#ffd84d', L: '#3a3550' } },
+};
+Object.entries(BOTS).forEach(([id, b]) => {
+  const [x, y, face] = SPOTS[b.desk];
+  Object.assign(b, { id, x, y, face, path: [], anim: 'idle', text: '', status: '쉬는 중', run: 0, job: null, had: false, key: '', done: '', scene: false, at: b.desk, step: 0, nextIdle: 2500 + Math.random() * 4000 });
+  b.bubble = Object.assign(document.createElement('div'), { className: 'bubble', hidden: true });
+  b.tag = Object.assign(document.createElement('div'), { className: 'tag', textContent: b.name });
+  b.tag.style.background = b.color;
+  $('stage').append(b.tag, b.bubble);
+  const row = Object.assign(document.createElement('div'), { className: 'bot', innerHTML: `<i style="background:${b.color}"></i><b>${b.name}</b><small></small>` });
+  b.statusEl = row.querySelector('small');
+  $('bots').append(row);
+});
+
+function sprite(rows, x, y, pal, flip) {
+  rows.forEach((row, r) => [...row].forEach((ch, c) => {
+    if (ch !== '.') box(x + (flip ? 11 - c : c), y + r, 1, 1, pal[ch] || { K: '#1c1a28', E: '#1c1a28', W: '#ffffff' }[ch]);
+  }));
+}
+function drawBot(b) {
+  const flip = b.face === 'left', dir = flip ? 'right' : b.face, moving = b.path.length > 0;
+  const sit = b.anim === 'sofa' || b.anim === 'sleep';
+  const frame = moving ? [1, 0, 2, 0][Math.floor(b.step / 5) % 4] : 0;
+  const bob = frame ? 1 : 0;
+  const x = Math.round(b.x) - 6, y = Math.round(b.y) - 17 - bob + (sit ? -3 : 0);
+  if (!sit) box(x + 1, Math.round(b.y) - 1, 10, 2, 'rgba(20,15,30,.25)');
+  sprite(LEGS[dir === 'right' ? 'side' : 'front'][frame], x, y + 14, b.pal, flip);
+  sprite(BODY[dir], x, y + 9, b.pal, flip);
+  sprite((b.robot ? ROBOT : HEAD)[dir], x, y, b.pal, flip);
+  const eyesShut = b.anim === 'sleep' || (!b.robot && Math.floor(clock / 160 + b.x) % 23 === 0);
+  if (b.id === 'edith') {
+    box(x + 4, y - 3, 4, 3, b.pal.H);                                     // 올림머리
+    if (dir === 'down') { box(x + 2, y + 5, 3, 1, '#ffd84d'); box(x + 7, y + 5, 3, 1, '#ffd84d'); box(x + 5, y + 5, 2, 1, '#ffd84d'); } // 안경
+    if (dir === 'right') box(flip ? x + 2 : x + 6, y + 5, 4, 1, '#ffd84d');
+  }
+  if (b.id === 'friday') {                                                // 묶은 머리
+    if (dir === 'up') box(x + 4, y + 7, 4, 6, '#a84520');
+    if (dir === 'right') box(flip ? x + 11 : x - 1, y + 4, 2, 6, '#a84520');
+  }
+  if (eyesShut && dir === 'down') {
+    if (b.robot) { box(x + 3, y + 5, 2, 1, '#1c1a28'); box(x + 7, y + 5, 2, 1, '#1c1a28'); }
+    else { box(x + 3, y + 5, 1, 1, b.pal.S); box(x + 8, y + 5, 1, 1, b.pal.S); }
+  }
+  if (b.anim === 'type') { const k = Math.floor(clock / 110) % 2; box(x, y + 9 - k, 2, 3, b.pal.B); box(x + 10, y + 8 + k, 2, 3, b.pal.B); }
+  if (b.anim === 'paint') { const k = Math.floor(clock / 220) % 3; box(x + 10, y + 6 - k, 2, 5, b.pal.B); box(x + 11, y + 3 - k, 1, 4, '#8a5a34'); box(x + 11, y + 2 - k, 1, 1, '#ff6b6b'); }
+  if (b.anim === 'read') { box(x - 1, y + 10, 14, 6, '#eee7d5'); for (let i = 0; i < 3; i++) box(x + 1, y + 11 + i * 2, 10, 1, '#9b9484'); }
+  if (b.anim === 'coffee') { box(x + 9, y + 10, 3, 3, '#ffffff'); if (Math.floor(clock / 300) % 2) box(x + 10, y + 7, 1, 2, 'rgba(255,255,255,.7)'); }
+  if (b.carry) { const px = dir === 'right' ? (flip ? x - 2 : x + 8) : x + 3; if (dir !== 'up') { box(px, y + 10, 6, 7, '#fffdf4'); box(px + 1, y + 12, 4, 1, '#a59f90'); box(px + 1, y + 14, 3, 1, '#a59f90'); } }
+}
+
+// ── 사무실 ──
+const back = document.createElement('canvas'); back.width = W; back.height = H;
+function paintRoom() {
+  box(0, 0, W, 58, '#6f86a6'); box(0, 0, W, 4, '#5b7090'); box(0, 54, W, 6, '#453a4d');
+  for (let y = 60; y < H; y += 8) for (let x = -16; x < W; x += 32) {
+    const o = (y / 8 | 0) % 2 ? 16 : 0;
+    box(x + o, y, 32, 8, ((x + 16) / 32 + (y - 60) / 8) % 3 < 1 ? '#c69665' : '#bf8e5d'); box(x + o, y + 7, 32, 1, '#ab7b4e'); box(x + o, y, 1, 8, '#ab7b4e');
+  }
+  box(8, 134, 84, 52, '#8e4b58'); box(11, 137, 78, 46, '#a85d69');       // 소파 러그
+  box(120, 128, 88, 48, '#4d6f7d'); box(123, 131, 82, 42, '#5b8290');    // 회의 러그
+  // 간판: 민사이공 배지
+  box(153, 9, 22, 22, '#ffd84d'); box(151, 12, 26, 16, '#ffd84d');
+  box(158, 14, 3, 5, '#221f2e'); box(167, 14, 3, 5, '#221f2e'); box(157, 22, 2, 2, '#221f2e'); box(159, 24, 10, 2, '#221f2e'); box(169, 22, 2, 2, '#221f2e');
+  // 할 일 판
+  box(94, 11, 46, 28, '#6d4a30'); box(96, 13, 42, 24, '#e9dcc0');
+  ['#ffd84d', '#ff9d7a', '#8fd6a6', '#8fc3ee', '#ffd84d', '#d3a5ec'].forEach((c, i) => box(99 + (i % 3) * 13, 15 + (i / 3 | 0) * 11, 10, 8, c));
+  // 신문 꽂이
+  box(226, 44, 28, 36, '#7a5233'); for (let i = 0; i < 3; i++) { box(228, 47 + i * 11, 24, 8, '#eee7d5'); box(230, 49 + i * 11, 12, 1, '#544f48'); box(230, 51 + i * 11, 19, 1, '#a59f90'); box(230, 53 + i * 11, 17, 1, '#a59f90'); box(226, 55 + i * 11, 28, 2, '#5f3e26'); }
+  back.getContext('2d').drawImage(g.canvas, 0, 0);
+}
+function drawWall() {
+  const now = new Date(), h = now.getHours(), day = h >= 7 && h < 17, dusk = (h >= 17 && h < 19) || (h >= 5 && h < 7);
+  for (const x of [18, 50]) {
+    box(x, 10, 28, 32, '#f3ead8'); box(x + 2, 12, 24, 28, day ? '#8fd0f2' : dusk ? '#f0a070' : '#1f2748');
+    if (day) { const cx = (clock / 400 + x) % 34 - 8; g.save(); g.beginPath(); g.rect(x + 2, 12, 24, 28); g.clip(); box(x + 2 + cx, 18, 9, 3, '#fff'); box(x + 4 + cx, 16, 5, 2, '#fff'); g.restore(); }
+    else if (!dusk) { box(x + 7, 17, 1, 1, '#fff'); box(x + 17, 22, 1, 1, '#fff'); box(x + 20, 15, 1, 1, '#fff'); }
+    [[2, 12], [8, 8], [14, 14], [20, 7]].forEach(([dx, hh], i) => { box(x + dx, 40 - hh, 6, hh, day ? '#7f93ad' : '#3a4266'); if (!day) box(x + dx + 2, 42 - hh, 1, 2, i % 2 ? '#ffd84d' : '#ffb35c'); });
+    box(x + 13, 12, 2, 28, '#f3ead8');
+  }
+  box(194, 12, 18, 18, '#453a4d'); box(196, 14, 14, 14, '#fffdf4');       // 실제 시각을 가리키는 시계
+  const hand = (turn, len, c) => { for (let i = 0; i <= len; i++) box(203 + Math.sin(turn * 2 * Math.PI) * i, 21 - Math.cos(turn * 2 * Math.PI) * i, 1, 1, c); };
+  hand((h % 12 + now.getMinutes() / 60) / 12, 3, '#221f2e'); hand(now.getMinutes() / 60, 5, '#c23b4a');
+}
+function desk(b, x) {
+  const on = b.anim === 'type' && b.at === b.desk, t = Math.floor(clock / 180);
+  box(x, 70, 56, 5, '#a26f43'); box(x, 75, 56, 3, '#7e5230'); box(x + 2, 78, 3, 10, '#6a4326'); box(x + 51, 78, 3, 10, '#6a4326');
+  box(x + 14, 48, 28, 19, '#221f2e'); box(x + 16, 50, 24, 15, on ? '#173049' : '#38354a'); box(x + 25, 67, 6, 3, '#221f2e'); box(x + 18, 72, 20, 2, '#d8d3c7');
+  if (on && b.id === 'jarvis') for (let i = 0; i < 10; i++) { const v = 3 + (Math.sin((i + t) * 1.3) + 1) * 4 | 0; box(x + 18 + i * 2, 63 - v, 1, v, (i + t) % 3 ? '#ff6b6b' : '#5f9dff'); }
+  if (on && b.id === 'friday') for (let i = 0; i < 4; i++) { box(x + 18, 52 + i * 3, 2, 2, t / 4 % 5 > i ? '#7de0a0' : '#5b6780'); box(x + 22, 52 + i * 3, 14 - i * 2, 1, '#d5e4ee'); }
+  if (on && b.id === 'edith') for (let i = 0; i < 5; i++) { const w = Math.min(20, Math.max(0, t % 60 * 2 - i * 20)); box(x + 18, 52 + i * 2.6, w, 1, i ? '#d5e4ee' : '#ffd84d'); }
+  if (b.id === 'jarvis') { box(x + 46, 65, 4, 5, '#ffffff'); box(x + 50, 66, 1, 3, '#fff'); }
+  if (b.id === 'friday') { box(x + 44, 66, 9, 4, '#eee7d5'); box(x + 45, 64, 9, 3, '#8fc3ee'); box(x + 4, 63, 6, 7, '#ff9d7a'); }
+  if (b.id === 'edith') { box(x + 46, 64, 5, 6, '#d3a5ec'); box(x + 47, 59, 1, 5, '#4fa67a'); box(x + 49, 58, 1, 6, '#4fa67a'); box(x + 46, 57, 2, 2, '#ff8fa8'); box(x + 49, 56, 2, 2, '#ffd84d'); }
+}
+let painting = 0;
+const THINGS = [
+  { y: 88, draw: () => desk(BOTS.jarvis, 16) }, { y: 88, draw: () => desk(BOTS.friday, 88) }, { y: 88, draw: () => desk(BOTS.edith, 160) },
+  { y: 90, draw: () => {                                                   // 이젤: 그릴수록 그림이 채워진다
+    box(271, 82, 2, 10, '#7a5233'); box(295, 82, 2, 10, '#7a5233'); box(283, 42, 2, 8, '#7a5233'); box(268, 80, 32, 3, '#8a5a34');
+    box(269, 48, 30, 32, '#d9cfb8'); box(271, 50, 26, 28, '#fffdf4');
+    const p = painting;
+    if (p > .1) box(271, 50, 26, 16, '#a8dcf2'); if (p > .3) box(288, 53, 5, 5, '#ffd84d'); if (p > .5) box(271, 66, 26, 12, '#8fd6a6');
+    if (p > .7) { box(276, 61, 11, 10, '#fff3d6'); box(275, 58, 13, 3, '#e2725b'); } if (p > .9) { box(280, 66, 3, 5, '#7a5233'); box(291, 64, 3, 7, '#4fa67a'); }
+  } },
+  { y: 150, draw: () => { box(16, 138, 64, 14, '#c9744f'); box(12, 144, 6, 20, '#b5623f'); box(78, 144, 6, 20, '#b5623f'); box(18, 151, 60, 9, '#dd8a62'); box(47, 151, 1, 9, '#b5623f'); box(18, 160, 60, 4, '#a85636'); } },
+  { y: 163, draw: () => { box(146, 143, 36, 14, '#a26f43'); box(143, 146, 42, 9, '#a26f43'); box(146, 157, 36, 3, '#7e5230'); box(160, 160, 8, 5, '#6a4326'); box(152, 147, 7, 5, '#fffdf4'); box(169, 148, 7, 5, '#fffdf4'); } },
+  { y: 160, draw: () => {
+    box(264, 144, 48, 5, '#e6ddcb'); box(264, 149, 48, 13, '#59708c'); box(287, 149, 1, 13, '#42566f');
+    box(276, 128, 16, 16, '#3a3646'); box(278, 130, 12, 4, '#c23b4a'); box(281, 138, 6, 6, '#fff'); box(298, 139, 4, 5, '#fff'); box(304, 139, 4, 5, '#ffd84d');
+  } },
+  ...[[2, 188], [242, 188]].map(([x, y]) => ({ y, draw: () => { box(x + 2, y - 10, 9, 9, '#d07a4c'); box(x + 1, y - 11, 11, 3, '#e28f5f'); box(x + 5, y - 24, 3, 13, '#3d7d55'); box(x, y - 21, 6, 5, '#4fa67a'); box(x + 7, y - 25, 6, 6, '#5dbb8a'); box(x + 3, y - 29, 5, 6, '#4fa67a'); } })),
+];
+
+// ── 움직임 (시간은 tick이 흘려 준다) ──
+let clock = 0, timers = [];
+const wait = ms => new Promise(done => timers.push({ at: clock + ms, done }));
+function setState(b, anim, text, status) { b.anim = anim; b.text = text || ''; if (status) b.status = status; }
+function walk(b, spot, status) {
+  const [x, y, face] = SPOTS[spot];
+  setState(b, 'idle', '', status);
+  b.at = spot;
+  b.path = findPath(b.x, b.y, x, y);
+  return new Promise(done => { b.arrive = () => { b.face = face; done(); }; });
+}
+function addLog({ at, bot, text }) {
+  const b = BOTS[bot], li = document.createElement('li'), t = document.createElement('time'), n = document.createElement('b');
+  t.textContent = new Date(at).toTimeString().slice(0, 5); n.textContent = `${b.name} `; n.style.color = b.robot ? '#7fb8f0' : b.id === 'friday' ? '#7fd3a2' : '#cf9ff0';
+  li.append(t, n, text); $('log').prepend(li);
+  while ($('log').children.length > 30) $('log').lastChild.remove();
+}
+
+const { jarvis: J } = BOTS;
+const free = b => { b.path = []; b.run++; b.key = ''; b.nextIdle = Infinity; setState(b, 'idle', ''); };
+
+// 자비스가 걸어가서 서류를 건넨다. 앞선 장면이 끝나야 다음 장면을 시작한다.
+const scenes = [];
+let playing = false;
+async function playHandoff(T) {
+  playing = true;
+  for (const b of [J, T]) { free(b); b.scene = true; }
+  J.carry = true;
+  await Promise.all([walk(T, T.desk, '일 받으러 가는 중'), walk(J, T.id === 'edith' ? 'toEdith' : 'toFriday', `${T.name}에게 가는 중`)]);
+  T.face = 'right';
+  setState(J, 'idle', `${T.name}, 이 일 좀 부탁해요`, '일 넘기는 중');
+  await wait(2400);
+  J.carry = false; setState(J, 'idle', '');
+  setState(T, 'idle', '맡겨 주세요!', '일 받는 중');
+  await wait(1500);
+  for (const b of [J, T]) { free(b); b.scene = false; b.status = '쉬는 중'; b.nextIdle = clock + 1500; }
+  playing = false;
+}
+
+// 실제로 하는 일(b.job)에 맞는 자리로 보낸다. 일이 없으면 쉰다.
+const PLACE = { news: () => ['news', 'read'], draw: () => ['easel', 'paint'], desk: b => [b.desk, 'type'] };
+function direct(b) {
+  if (b.scene) return;
+  if (b.job) {
+    const [spot, anim] = (PLACE[b.job.stage] || PLACE.desk)(b);
+    if (b.key !== spot) { free(b); b.key = spot; b.had = true; b.done = ''; walk(b, spot, b.job.text); }
+    b.status = b.job.text;
+    if (!b.path.length) { setState(b, anim, b.job.text); b.face = 'up'; }
+  } else if (b.had) {                                                       // 막 끝났으면 돌아서서 알린다
+    b.had = false; free(b); b.face = 'down';
+    setState(b, 'idle', b.done, '일을 마쳤어요');
+    b.nextIdle = clock + 4000;
+  } else if (clock > b.nextIdle) idle(b);
+}
+const IDLE = [['coffee', 'coffee', '', '커피 마시는 중'], ['sofaL', 'sleep', 'Zzz…', '소파에서 조는 중'], ['sofaR', 'sofa', '', '소파에서 쉬는 중'], ['window', 'idle', '', '창밖 보는 중'], ['plant', 'idle', '', '화분 구경하는 중']];
+async function idle(b) {
+  const free = IDLE.filter(([spot]) => !Object.values(BOTS).some(o => o.at === spot));
+  const [spot, anim, text, status] = free[Math.random() * free.length | 0], run = ++b.run;
+  b.nextIdle = Infinity;
+  await walk(b, spot, '쉬러 가는 중');
+  if (b.run !== run) return;
+  if (spot === 'coffee') { await wait(900); if (b.run !== run) return; b.face = 'down'; }
+  setState(b, anim, text, status);
+  b.nextIdle = clock + 7000 + Math.random() * 8000;
+}
+
+// ── 봇의 실제 상태를 1초마다 받아 온다 (jarvis/office/status.js) ──
+let boot = null, seen = 0, online = false, misses = 0, drawKey = '', drawFrom = 0;
+function apply(state) {
+  const first = state.boot !== boot;                                        // 처음 열었거나 자비스가 재시작했다
+  if (first) { boot = state.boot; seen = state.seq; scenes.length = 0; $('log').replaceChildren(); state.log.forEach(addLog); }
+  for (const e of state.log) if (e.n > seen) { addLog(e); BOTS[e.bot].done = e.text; }
+  for (const h of state.handoffs) if (h.n > seen && !scenes.includes(BOTS[h.to])) scenes.push(BOTS[h.to]);
+  seen = state.seq;
+  for (const b of Object.values(BOTS)) b.job = state.jobs.filter(j => j.bot === b.id).pop() || null;
+}
+async function poll() {
+  try {
+    const res = await fetch('/office/state', { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) throw new Error(res.status);
+    apply(await res.json());
+    online = true; misses = 0;
+    $('conn').textContent = '봇들이 지금 실제로 하는 일이에요';
+  } catch {
+    if (++misses >= 3) {                                                    // 한두 번 놓친 건 넘어간다
+      online = false;
+      for (const b of Object.values(BOTS)) b.job = null;
+      $('conn').textContent = '자비스와 연결이 끊겼어요. 다시 켜지면 알아서 이어져요';
+    }
+  }
+  setTimeout(poll, 1000);
+}
+// 한 장에 1~2분 걸리므로 그리는 동안 캔버스를 천천히 채운다
+function updatePainting() {
+  const job = BOTS.edith.job;
+  if (job?.stage !== 'draw') { if (drawKey) { drawKey = ''; painting = 1; } return; }
+  const key = `${job.id}/${job.step}`;
+  if (key !== drawKey) { drawKey = key; drawFrom = clock; }
+  painting = job.step ? (job.step - 1 + Math.min(.9, (clock - drawFrom) / 100000)) / job.total : 0;
+}
+
+function tick(dt) {
+  clock += dt;
+  const due = timers.filter(t => t.at <= clock);
+  timers = timers.filter(t => t.at > clock);
+  due.forEach(t => t.done());
+  if (scenes.length && !playing) playHandoff(scenes.shift());
+  updatePainting();
+  for (const b of Object.values(BOTS)) {
+    let left = dt * (b.job || b.scene ? .062 : .04);
+    b.step += b.path.length ? dt / 24 : 0;
+    while (left > 0 && b.path.length) {
+      const [x, y] = b.path[0], dx = x - b.x, dy = y - b.y, d = Math.hypot(dx, dy);
+      if (d > .5) b.face = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      if (d <= left) { b.x = x; b.y = y; left -= d; b.path.shift(); if (!b.path.length) b.arrive(); }
+      else { b.x += dx / d * left; b.y += dy / d * left; left = 0; }
+    }
+    direct(b);
+  }
+}
+function draw() {
+  g.drawImage(back, 0, 0);
+  drawWall();
+  [...THINGS, ...Object.values(BOTS).map(b => ({ y: b.y, draw: () => drawBot(b) }))].sort((a, b) => a.y - b.y).forEach(t => t.draw());
+  const h = new Date().getHours();
+  if (h >= 19 || h < 6) box(0, 0, W, H, 'rgba(24,20,70,.22)');
+  if (!online) box(0, 0, W, H, 'rgba(10,8,20,.6)');
+  const scale = $('stage').clientWidth / W;
+  for (const b of Object.values(BOTS)) {
+    if (b.statusEl.textContent !== b.status) b.statusEl.textContent = b.status;
+    b.bubble.hidden = !b.text;
+    if (b.bubble.textContent !== b.text) b.bubble.textContent = b.text;
+    b.tag.style.transform = `translate(${Math.round(b.x * scale - b.tag.offsetWidth / 2)}px, ${Math.round(Math.min((b.y + 3) * scale, H * scale - 17))}px)`;
+    if (b.text) {
+      const w = b.bubble.offsetWidth, x = Math.max(4, Math.min(W * scale - w - 4, b.x * scale - w / 2));
+      b.bubble.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.max(2, (b.y - 23) * scale - b.bubble.offsetHeight))}px)`;
+    }
+  }
+}
+function fit() {
+  const room = $('stage').parentElement.clientWidth - 8, raw = Math.min(room, (innerHeight - 150) * W / H) / W;
+  const scale = raw >= 2 ? Math.floor(raw) : Math.min(room / W, 2); // 2배 이상이면 정수 배율로 또렷하게
+  $('stage').style.width = `${W * scale + 8}px`; $('stage').style.height = `${H * scale + 8}px`;
+}
+addEventListener('resize', fit);
+fit(); paintRoom(); poll();
+let last = performance.now();
+requestAnimationFrame(function loop(now) { tick(Math.min(now - last, 100)); last = now; draw(); requestAnimationFrame(loop); });
+</script>
+</body>
+</html>
