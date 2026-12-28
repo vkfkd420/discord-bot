@@ -34,6 +34,7 @@
     };
 
     async function clickLine(line) {
+        line.scrollIntoView({ block: 'center' });
         const { left, top } = line.getBoundingClientRect();
         for (const type of ['mousedown', 'mouseup', 'click']) {
             line.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, button: 0, clientX: left + 5, clientY: top + 5 }));
@@ -107,9 +108,119 @@
         log(`${photos === draft.photos ? '✅' : '⚠️'} 본문 사진: ${photos}/${draft.photos}장`);
 
         await fillTitle(draft.title, log);
+        const moved = await moveImages(log);
         if (draft.slots.length) log(`⚠️ 아직 비어 있는 자리: ${draft.slots.join(', ')}\n   그림을 넣었다면 초안 페이지를 새로고침하고 빈 새 글에서 다시 눌러 주세요.`);
-        log('👀 글을 확인한 뒤 [발행]을 누르면 태그를 채워 드려요. 마지막 발행은 직접 눌러 주세요.');
+        if (moved) log('👀 글을 확인한 뒤 [발행]을 누르면 태그를 채워 드려요. 마지막 발행은 직접 눌러 주세요.');
         fillTagsWhenOpened(draft.tags, log);
+    }
+
+    // GitHub 주소로 걸린 사진은 저장소가 없어지면 깨지고 대표이미지도 되지 않는다. 같은 사진을 네이버에 올려 바꾼다.
+    const isGithub = (img) => img.src.startsWith('https://raw.githubusercontent.com/');
+    const isNaver = (img) => /pstatic\.net|naver\.(net|com)/.test(img?.src || '');
+    const githubImages = () => bodyImages().filter(isGithub);
+    // 사진 칸. 화면 밖 사진은 주소가 늦게 채워지므로 개수와 순서는 사진 주소가 아니라 칸으로 센다.
+    const imageBoxes = () => [...document.querySelectorAll(`${EDITOR} .se-component.se-image`)];
+    const imageIn = (box) => box?.querySelector('img');
+    const address = (img) => (img?.src || '').split('?')[0];
+
+    // 사진을 하나씩 화면에 보이게 해서 모두 불러온다.
+    async function loadAllImages() {
+        for (const box of imageBoxes()) {
+            box.scrollIntoView({ block: 'center' });
+            await sleep(150);
+            await waitFor(() => /^(https?|blob):/.test(imageIn(box)?.src || ''), 3000);
+        }
+    }
+
+    // 사진 한가운데를 실제 클릭과 같은 순서로 누른다.
+    async function clickCenter(img) {
+        img.scrollIntoView({ block: 'center' });
+        await sleep(300);
+        const r = img.getBoundingClientRect();
+        const at = { bubbles: true, cancelable: true, view: window, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+        const hit = document.elementFromPoint(at.clientX, at.clientY);
+        const el = img.closest('.se-component').contains(hit) ? hit : img;
+        el.dispatchEvent(new PointerEvent('pointerdown', { ...at, buttons: 1, pointerType: 'mouse', isPrimary: true }));
+        el.dispatchEvent(new MouseEvent('mousedown', { ...at, buttons: 1 }));
+        el.dispatchEvent(new PointerEvent('pointerup', { ...at, pointerType: 'mouse', isPrimary: true }));
+        for (const type of ['mouseup', 'click']) el.dispatchEvent(new MouseEvent(type, at));
+        await sleep(500);
+    }
+
+    const press = (key, keyCode) => () => {
+        const target = activeTarget();
+        for (const type of ['keydown', 'keyup']) {
+            target?.dispatchEvent(new KeyboardEvent(type, { key, code: key, keyCode, which: keyCode, bubbles: true, cancelable: true }));
+        }
+        return Boolean(target);
+    };
+    // 선택한 사진을 지우는 방법들. 삭제 버튼은 그 사진 칸 안에 있는 것만 누른다.
+    const REMOVERS = [
+        ['Delete', press('Delete', 46)],
+        ['Backspace', press('Backspace', 8)],
+        ['삭제 버튼', (box) => {
+            const button = [...box.querySelectorAll('button')].find((b) => /삭제|delete|remove/i.test(`${b.className} ${b.title} ${b.textContent}`));
+            button?.click();
+            return Boolean(button);
+        }],
+    ];
+
+    // 한 장을 바꾼다. 문제가 있으면 이유를 돌려준다 (정상이면 null).
+    async function moveImage(old) {
+        const { src } = old;
+        const text = bodyText();
+        const count = imageBoxes().length;
+        const position = imageBoxes().findIndex((box) => box.contains(old));
+        const known = new Set(bodyImages().map(address));
+        const find = () => bodyImages().find((i) => i.src === src);
+        // 새 사진은 예전 사진의 바로 앞이나 뒤, 또는 그 자리에 들어간다.
+        const fresh = () => [position, position + 1].map((i) => imageIn(imageBoxes()[i])).find((i) => i && !known.has(address(i)));
+        const state = () => `(사진 ${count}→${imageBoxes().length}장, 글자 ${text.length}→${bodyText().length}, 자리 ${position + 1})`;
+        const res = await fetch(src);
+        if (!res.ok) return `사진을 받지 못했어요 (${res.status}). 이 사진은 그대로예요.`;
+        const file = new File([await res.blob()], src.split('/').pop(), { type: 'image/png' });
+
+        await clickLine(old);
+        if (!(await paste({ file }, () => imageBoxes().length > count || !find(), 20000))) return `새 사진이 들어가지 않았어요. 이 사진은 그대로예요. ${state()}`;
+        if (!(await waitFor(() => isNaver(fresh()), 30000))) return `새 사진이 올라간 걸 확인하지 못했어요. 저장하지 말고 창을 닫아 주세요. ${state()}`;
+
+        // 예전 사진이 남아 있으면 눌러서 지운다. 방법을 차례로 해 보되, 예전 사진 말고 다른 것이 바뀌면 바로 멈춘다.
+        const tried = [];
+        const untouched = () => imageBoxes().length === count + 1 && bodyText() === text;
+        for (const [name, remove] of REMOVERS) {
+            if (!find() || !untouched()) break;
+            const box = find().closest('.se-component');
+            await clickCenter(find());
+            const did = remove(box);
+            await waitFor(() => !find() || !untouched(), 1500);
+            tried.push(`${name}${did ? '' : '(못 함)'}`);
+        }
+        const marks = () => {
+            const box = find().closest('.se-component');
+            const flags = [box, ...box.querySelectorAll('*')].flatMap((el) => [...el.classList]).filter((c) => /is-|select|activ|focus/.test(c));
+            const buttons = [...document.querySelectorAll('button[class*="se-"]')].filter((b) => b.offsetParent && /삭제|delete|remove/i.test(`${b.className} ${b.title} ${b.textContent}`)).map((b) => b.className);
+            return `해 본 방법: ${tried.join(', ')} / 표시: ${[...new Set(flags)].join(' ') || '없음'} / 삭제 버튼: ${[...new Set(buttons)].slice(0, 3).join(' | ') || '없음'} / 커서: ${activeTarget() ? '있음' : '없음'}`;
+        };
+        if (bodyText() !== text) return `글이 바뀐 것 같아요. 저장하지 말고 창을 닫아 주세요. ${state()}`;
+        if (find()) return `새 사진은 올라갔는데 예전 사진을 지우지 못했어요. 저장하지 말고 이 화면을 캡처해 주세요. ${state()}\n${marks()}`;
+        if (imageBoxes().length !== count || !isNaver(imageIn(imageBoxes()[position]))) return `사진 개수나 자리가 달라졌어요. 저장하지 말고 창을 닫아 주세요. ${state()}`;
+        return null;
+    }
+
+    // 위에서부터 한 장씩 바꾸고, 문제가 생기면 거기서 멈춘다. 모두 네이버에 있으면 true.
+    async function moveImages(log) {
+        await loadAllImages();
+        const total = githubImages().length;
+        for (let i = 1; i <= total; i++) {
+            if (!githubImages().length) await loadAllImages();
+            const problem = await moveImage(githubImages()[0]);
+            if (problem) {
+                log(`❌ 사진 ${total}장 중 ${i}번째에서 멈췄어요: ${problem}`);
+                return false;
+            }
+            log(`✅ 사진 ${i}/${total}장을 네이버에 올렸어요`);
+        }
+        return true;
     }
 
     async function fillTitle(title, log) {
