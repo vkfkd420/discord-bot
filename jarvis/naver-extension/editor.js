@@ -15,7 +15,8 @@
         return copy.textContent.replace(/[\u200b\s]/g, '');
     }).join('');
     const TITLE = `${EDITOR} .se-documentTitle`;
-    const titleText = () => textOf(TITLE);
+    // 제목 칸에는 버튼 글자나 회색 "제목" 안내가 섞여 있을 수 있어, 글 줄만 읽고 안내 글자는 빈 것으로 본다.
+    const titleText = () => textOf(`${TITLE} .se-text-paragraph`).replace(/^제목$/, '');
     const bodyText = () => textOf(`${EDITOR} .se-component.se-text, ${EDITOR} .se-component.se-table`);
 
     // 네이버 편집기는 숨은 iframe(input_buffer)이 키 입력과 붙여넣기를 받는다.
@@ -225,7 +226,7 @@
 
     async function fillTitle(title, log) {
         const line = document.querySelector(`${TITLE} .se-text-paragraph`) || document.querySelector(TITLE);
-        if (titleText()) return log('⏭️ 제목: 이미 적혀 있어 그대로 뒀어요');
+        if (titleText()) return log(`⏭️ 제목: 이미 적혀 있어 그대로 뒀어요 (${titleText().slice(0, 30)})`);
         if (!line) return log(`❌ 제목 칸을 찾지 못했어요. 직접 넣어 주세요: ${title}`);
         const before = bodyText().length;
         await clickLine(line);

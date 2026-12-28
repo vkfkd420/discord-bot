@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "이디스 초안 넣기",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "이디스 초안의 제목, 사진, 본문, 태그를 네이버 글쓰기 화면에 넣습니다. 발행은 하지 않습니다.",
   "permissions": ["storage", "clipboardRead", "clipboardWrite"],
   "content_scripts": [
