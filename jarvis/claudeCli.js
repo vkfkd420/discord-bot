@@ -90,6 +90,10 @@ function buildArgs(context, viewFile) {
         args[args.indexOf('--output-format') + 1] = 'stream-json';
         args.push('--input-format', 'stream-json', '--verbose');
     }
+    if (context.webTools) { // 사실 확인용: 웹 검색과 페이지 읽기만 허용한다
+        args[args.indexOf('--tools') + 1] = 'WebSearch,WebFetch';
+        args.push('--allowedTools', 'WebSearch,WebFetch');
+    }
     if (context.noTools) return args; // 글쓰기처럼 도구 없이 글만 받는 호출 (runClaudeText)
     args.push('--mcp-config', buildJarvisMcpConfig(context, viewFile));
     if (MCP_CONFIG) args.push(MCP_CONFIG);
@@ -199,9 +203,9 @@ async function runCliAgent(userText, context = {}, history = []) {
     };
 }
 
-// 도구 없이 글만 받는다 (블로그 글쓰기 등). 응답 문자열을 돌려준다. images: [{ mime, data(base64) }]
-function runClaudeText(prompt, systemPrompt, { timeoutMs, images } = {}) {
-    return runCli(prompt, { systemPrompt, noTools: true, timeoutMs, images }, null);
+// 도구 없이 글만 받는다 (블로그 글쓰기 등). 응답 문자열을 돌려준다. images: [{ mime, data(base64) }], webTools: 웹 검색·읽기 허용
+function runClaudeText(prompt, systemPrompt, { timeoutMs, images, webTools } = {}) {
+    return runCli(prompt, { systemPrompt, noTools: true, timeoutMs, images, webTools }, null);
 }
 
 module.exports = { runCliAgent, runClaudeText, SYSTEM_PROMPT };

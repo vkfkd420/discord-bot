@@ -24,6 +24,7 @@ const { postToHtml } = require('./blog/render');
 const { uploadImages, checkImageHost } = require('./blog/imageHost');
 const { drawIllustration, checkCodex } = require('./blog/codexImage');
 const growth = require('./blog/growth');
+const { reviewPost } = require('./blog/review');
 const office = require('./office/status');
 
 const NAME = '이디스';
@@ -139,6 +140,16 @@ async function attachHtml(sent, post, images, draftId, drawing = false) {
     }
 }
 
+// 프라이데이의 검수 결과 (review가 null이면 검수를 못 한 초안)
+function reviewField(review) {
+    if (!review) return { name: '⚠️ 프라이데이 검수', value: '검수를 끝내지 못했어요. 숫자·날짜·이름을 직접 확인해 주세요.' };
+    const line = (mark) => (i) => `${mark} ${i.where ? `"${i.where}…" ` : ''}${i.problem}${i.source ? ` ([기사](${i.source}))` : ''}`;
+    const lines = [`기사로 확인 ${review.checked}개 · 고침 ${review.fixed.length}개 · 직접 볼 것 ${review.open.length}개`, ...review.open.map(line('👀')), ...review.fixed.map(line('✏️'))];
+    let value = lines[0];
+    for (const l of lines.slice(1)) if (value.length + l.length < 1000) value += `\n${l}`; // 링크가 중간에 잘리지 않게 줄 단위로 넣는다
+    return { name: '🔍 프라이데이 검수', value };
+}
+
 // images: buildImages 결과. 서식·사진이 들어간 HTML과 사진 PNG를 번호 순서로 첨부한다.
 function draftPayload(id, draft, images) {
     const drawing = draft.drawing;
@@ -147,7 +158,7 @@ function draftPayload(id, draft, images) {
     const embed = new EmbedBuilder()
         .setColor(0x03c75a)
         .setTitle(`📝 ${post.title}`.slice(0, 256))
-        .setDescription(text.slice(0, 3800) + (text.length > 3800 ? '\n…(전체는 첨부 파일)' : ''))
+        .setDescription(text.slice(0, 2800) + (text.length > 2800 ? '\n…(전체는 첨부 파일)' : ''))
         .addFields(
             { name: '주제', value: `${post.topic}${reason ? `\n${reason}` : ''}`.slice(0, 1024), inline: false },
             { name: '근거 뉴스', value: `${post.sources.length}건`, inline: true },
@@ -155,6 +166,7 @@ function draftPayload(id, draft, images) {
             { name: '글 유형', value: post.style || '정리형', inline: true },
         )
         .setFooter({ text: '[초안 열기](이 컴퓨터에서만) 또는 blog-draft.html을 열어 [본문 복사] → 네이버에 붙여넣기. 올리면 이디스가 알아서 확인해요' });
+    if (draft.review !== undefined) embed.addFields(reviewField(draft.review));
     const missing = images.filter((i) => !i.png);
     if (missing.length) {
         embed.addFields({ name: drawing ? '🎨 그리는 중인 그림' : '🎨 직접 넣을 그림·사진', value: `${missing.map((i) => `사진 ${i.no}: ${i.missing}`).join('\n')}`.slice(0, 900) + (drawing
@@ -441,6 +453,24 @@ async function drawSlots(card, draftId, job) {
     if (lines.length) await sent.reply({ content: lines.join('\n\n').slice(0, 1900), components: [new ActionRowBuilder().addComponents(openButton(draftId))] });
 }
 
+// 프라이데이가 초안의 사실을 확인하고 이디스가 고친다. 검수를 못 하면 쓴 글을 그대로 쓰고 카드에 알린다.
+async function checkDraft(written, job) {
+    const checking = office.startJob('friday', 'desk', '이디스 초안 검수하는 중…');
+    job.set('desk', '프라이데이의 검수 기다리는 중…');
+    try {
+        const result = await reviewPost(written, () => {
+            checking.end('이디스에게 고칠 곳을 알려 줬어요');
+            job.set('desk', '지적받은 곳 고치는 중…');
+        });
+        checking.end('초안 검수를 마쳤어요. 고칠 곳이 없어요');
+        return result;
+    } catch (err) {
+        checking.end('초안 검수를 끝내지 못했어요');
+        console.error(`[${NAME}] 초안 검수 실패:`, err.message);
+        return { post: written, review: null };
+    }
+}
+
 // 주제로 글을 써서 초안 카드를 올린다. related가 없으면 보관함에서 관련 기사를 찾는다.
 async function createDraft(channel, { topic, category = '경제', related = null, reason = '', angle = '', requester, replyTo = null }) {
     // 일반 채널에서 부르면 오늘 스레드에 쓴다.
@@ -457,11 +487,13 @@ async function createDraft(channel, { topic, category = '경제', related = null
             related = findRelatedNews(topic);
         }
         job.set('desk', `글 쓰는 중: ${office.short(topic, 25)}`);
-        const post = await writePost(topic, related, category, angle);
+        const written = await writePost(topic, related, category, angle);
+        await working.edit(`🔍 "${topic}" 초안을 프라이데이가 확인하는 중이에요… (2~4분)`).catch(() => {});
+        const { post, review } = await checkDraft(written, job);
         const images = await buildImages(post);
         const id = newId();
         const drawing = images.some((i) => i.scene && !i.png);
-        const draft = { post, reason, angle, requester, channelId: channel.id, ...(drawing && { drawing }) };
+        const draft = { post, review, reason, angle, requester, channelId: channel.id, ...(drawing && { drawing }) };
         // 카드 메시지 ID를 같이 저장해, 카드에 답장으로 온 그림을 이 초안에 넣을 수 있게 한다.
         const sent = await channel.send(draftPayload(id, draft, images));
         await attachHtml(sent, post, images, id, drawing);
