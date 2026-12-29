@@ -7,17 +7,18 @@
 // - 평일 BLOG_MEETING_CRON(기본 09:30·13:30)에 봇 셋이 방문자 수를 보고 쓸 글을 정하는 운영 회의를 열고, 끝나면 바로 초안을 쓴다
 //   ("@이디스 회의하자"로도 열림). 오늘 쓴 초안이 아직 안 올라갔으면 정해진 회의는 쉰다
 // - 평일 09:10에 올린 지 1·3·7일이 된 글의 성적표를 올리고, 회의 때 세운 예상을 채점한다 ("@이디스 성적표"로 언제든 볼 수 있음)
+// - 초안 카드의 [내 경험 넣기]에 겪은 일을 적으면 글 앞부분에 넣어 준다 (blog/story.js)
 // - 초안 카드에 HTML과 사진을 첨부한다. 네이버에 올라오면 RSS로 알아서 확인해 기록하고([올렸어요] 버튼도 가능), 다음 주제와 겹치지 않게 한다.
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const cron = require('node-cron');
 const axios = require('axios');
-const { Client, GatewayIntentBits, Partials, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder, MessageFlags, SnowflakeUtil } = require('discord.js');
+const { Client, GatewayIntentBits, Partials, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder, MessageFlags, SnowflakeUtil, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
 const { parseHandoff } = require('./helper');
 const { setBlogBotUserId } = require('./helperRef');
 const { collectNews } = require('./blog/newsArchive');
-const { suggestTopics, findRelatedNews, writePost, postToText, recordPost, loadHistory } = require('./blog/writer');
+const { suggestTopics, findRelatedNews, writePost, postToText, recordPost, loadHistory, plain } = require('./blog/writer');
 const { buildImages, GPT_RULES } = require('./blog/images');
 const { fetchBlogPosts, similarity } = require('./blog/naverRss');
 const { findOrCreateDailyThread } = require('../stock-bot/src/service/dailyThread');
@@ -27,6 +28,7 @@ const { drawIllustration, checkCodex } = require('./blog/codexImage');
 const growth = require('./blog/growth');
 const score = require('./blog/score');
 const { reviewPost } = require('./blog/review');
+const { addStory } = require('./blog/story');
 const keywords = require('./blog/keywords');
 const office = require('./office/status');
 
@@ -108,6 +110,7 @@ const openButton = (id) => new ButtonBuilder().setStyle(ButtonStyle.Link).setLab
 function buttons(id, disabled = false) {
     return new ActionRowBuilder().addComponents(
         openButton(id),
+        new ButtonBuilder().setCustomId(`${BUTTON_PREFIX}mine:${id}`).setLabel('내 경험 넣기').setStyle(ButtonStyle.Primary).setDisabled(disabled),
         new ButtonBuilder().setCustomId(`${BUTTON_PREFIX}done:${id}`).setLabel('올렸어요').setStyle(ButtonStyle.Success).setDisabled(disabled),
         new ButtonBuilder().setCustomId(`${BUTTON_PREFIX}redo:${id}`).setLabel('다시 쓰기').setStyle(ButtonStyle.Secondary).setDisabled(disabled),
         new ButtonBuilder().setCustomId(`${BUTTON_PREFIX}cancel:${id}`).setLabel('취소').setStyle(ButtonStyle.Secondary).setDisabled(disabled),
@@ -172,6 +175,9 @@ function draftPayload(id, draft, images) {
         )
         .setFooter({ text: '[초안 열기](이 컴퓨터에서만) 또는 blog-draft.html을 열어 [본문 복사] → 네이버에 붙여넣기. 올리면 이디스가 알아서 확인해요' });
     if (draft.review !== undefined) embed.addFields(reviewField(draft.review));
+    if (!draft.story) {
+        embed.addFields({ name: '✍️ 올리기 전에 한 줄만 보태 주세요', value: `${post.ask ? `**${post.ask}**\n` : ''}[내 경험 넣기]를 눌러 겪은 일이나 생각을 한두 줄 적으면 글 앞부분에 넣어 드려요. 뉴스만 정리한 글은 네이버 검색에서 빠지기 쉬워요.` });
+    }
     const missing = images.filter((i) => !i.png);
     if (missing.length) {
         embed.addFields({ name: drawing ? '🎨 그리는 중인 그림' : '🎨 직접 넣을 그림·사진', value: `${missing.map((i) => `사진 ${i.no}: ${i.missing}`).join('\n')}`.slice(0, 900) + (drawing
@@ -494,6 +500,28 @@ async function drawSlots(card, draftId, job) {
     if (lines.length) await sent.reply({ content: lines.join('\n\n').slice(0, 1900), components: [new ActionRowBuilder().addComponents(openButton(draftId))] });
 }
 
+// [내 경험 넣기]에 적은 이야기를 초안에 넣고 카드와 초안 화면을 새로 만든다.
+async function applyStory(client, draftId, story) {
+    const job = office.startJob('edith', 'desk', '들려주신 이야기를 넣는 중…');
+    try {
+        const post = await addStory(loadDrafts()[draftId].post, story);
+        const now = loadDrafts()[draftId]; // 그 사이 그림이 들어왔을 수 있어 다시 읽는다
+        if (!now) throw new Error('그 사이 처리된 초안이에요.');
+        const draft = { ...now, post, story };
+        saveDraft(draftId, draft);
+        const channel = await client.channels.fetch(draft.channelId);
+        if (channel.archived) await channel.setArchived(false);
+        const card = await channel.messages.fetch(draft.messageId);
+        const images = await buildDraftImages(draft);
+        const sent = await card.edit({ ...draftPayload(draftId, draft, images), attachments: [] });
+        await attachHtml(sent, post, images, draftId, draft.drawing);
+        job.end('들려주신 이야기를 글에 넣었어요');
+        return post.blocks.filter((b) => b.mine).map((b) => plain(b.text));
+    } finally {
+        job.end();
+    }
+}
+
 // 프라이데이가 초안의 사실을 확인하고 이디스가 고친다. 검수를 못 하면 쓴 글을 그대로 쓰고 카드에 알린다.
 async function checkDraft(written, job) {
     const checking = office.startJob('friday', 'desk', '이디스 초안 검수하는 중…');
@@ -683,6 +711,23 @@ function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
     });
 
     client.on('interactionCreate', async (interaction) => {
+        if (interaction.isModalSubmit() && interaction.customId.startsWith(`${BUTTON_PREFIX}mine:`)) {
+            try {
+                const id = interaction.customId.split(':').pop();
+                if (!allowedUserIds.includes(interaction.user.id)) return;
+                await interaction.deferReply();
+                if (!loadDrafts()[id]) throw new Error('이미 처리됐거나 오래된 초안이에요.');
+                const added = await applyStory(client, id, interaction.fields.getTextInputValue('story').trim());
+                await interaction.editReply({
+                    content: `✍️ 글 앞부분에 이렇게 넣었어요. 고치고 싶으면 [내 경험 넣기]를 다시 눌러 주세요.\n\n**${added[0]}**\n${added.slice(1).join('\n')}`.slice(0, 1900),
+                    components: [new ActionRowBuilder().addComponents(openButton(id))],
+                });
+            } catch (err) {
+                console.error(`[${NAME}] 이야기 넣기 실패:`, err.message);
+                await interaction.editReply(`⚠️ 이야기를 넣지 못했어요: ${err.message}`.slice(0, 1900)).catch(() => {});
+            }
+            return;
+        }
         if (!interaction.isButton() || !interaction.customId.startsWith(BUTTON_PREFIX)) return;
         try {
             const [action, id, index] = interaction.customId.slice(BUTTON_PREFIX.length).split(':');
@@ -719,7 +764,12 @@ function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
                 await interaction.reply({ content: '허용된 사용자만 누를 수 있어요.', flags: MessageFlags.Ephemeral });
                 return;
             }
-            if (action === 'cancel') {
+            if (action === 'mine') {
+                const input = new TextInputBuilder().setCustomId('story').setLabel('겪은 일이나 생각 (편하게 적어 주세요)').setStyle(TextInputStyle.Paragraph)
+                    .setMinLength(10).setMaxLength(1000).setPlaceholder((draft.post.ask || '예: 지난주에 직접 가 봤는데 줄이 정말 길었어요').slice(0, 100));
+                if (draft.story) input.setValue(draft.story);
+                await interaction.showModal(new ModalBuilder().setCustomId(`${BUTTON_PREFIX}mine:${id}`).setTitle('내 경험 넣기').addComponents(new ActionRowBuilder().addComponents(input)));
+            } else if (action === 'cancel') {
                 saveDraft(id, null);
                 await interaction.update({ content: '❎ 취소한 초안이에요.', components: [buttons(id, true)] });
             } else if (action === 'redo') {

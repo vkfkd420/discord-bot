@@ -117,4 +117,4 @@ async function reviewPost(original, onStage = () => {}) {
     return { post, review: { checked, fixed, open } };
 }
 
-module.exports = { reviewPost, textFields };
+module.exports = { reviewPost, textFields, numbersIn };

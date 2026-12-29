@@ -19,6 +19,9 @@ function inline(text) {
 
 const P = 'margin:0 0 22px;font-size:16px;line-height:1.9;color:#333';
 
+// 구글 뉴스 주소는 다른 곳으로 넘기는 우회 링크라, 네이버가 스팸으로 볼 수 있어 글에 걸지 않는다.
+const isRedirect = (link) => /^https?:\/\/news\.google\.com\//.test(link || '');
+
 function imageHtml(img) {
     if (!img) return '';
     if (img.gptPrompt) {
@@ -42,7 +45,7 @@ function blockHtml(b, imagesByNo) {
         return `<p style="${P}">${inline(b.text)}</p>`;
     case 'heading':
         return `<p style="margin:40px 0 6px;font-size:30px;color:#bbb;line-height:1">❝</p>
-<p style="margin:0 0 26px;padding-bottom:12px;border-bottom:1px solid #999;font-size:20px;font-weight:bold;color:#222">${inline(b.text)}</p>`;
+<p style="margin:0 0 26px;font-size:20px;font-weight:bold;color:#222">${inline(b.text)}</p>`;
     case 'question':
         return `<p style="${P};color:${RED};font-style:italic;font-weight:bold">${inline(b.text)}</p>`;
     case 'table': {
@@ -54,17 +57,20 @@ function blockHtml(b, imagesByNo) {
         return `<table style="width:100%;border-collapse:collapse;margin:0 0 26px;font-size:15px"><tr>${th}</tr>${rows}</table>`;
     }
     case 'news':
-        return `<p style="${P};border:1px solid #ddd;border-radius:8px;padding:14px 16px;background:#fafafa">🔗 <a href="${esc(b.link)}" style="color:#1c7ed6;font-weight:bold;text-decoration:none">${esc(b.title)}</a><br><span style="font-size:13px;color:#999">${esc(b.source)}</span></p>`;
+        return `<p style="${P};border:1px solid #ddd;border-radius:8px;padding:14px 16px;background:#fafafa">${isRedirect(b.link) ? `📰 <b>${esc(b.title)}</b>` : `🔗 <a href="${esc(b.link)}" style="color:#1c7ed6;font-weight:bold;text-decoration:none">${esc(b.title)}</a>`}<br><span style="font-size:13px;color:#999">${esc(b.source)}</span></p>`;
     default:
         return imageHtml(imagesByNo.get(b.imageNo));
     }
 }
 
+// 3줄 요약은 내용이 긴 유형에만 넣는다. Q&A·비교·체크리스트는 글 자체가 한눈에 보이고, 모든 글이 똑같이 시작하지 않게 한다.
+const SUMMARY_STYLES = new Set(['정리형', '타임라인형']);
+
 // 본문 HTML (네이버에 붙여 넣을 부분)
 function articleHtml(post, images) {
     const byNo = new Map(images.map((i) => [i.no, i]));
     const parts = [imageHtml(byNo.get(1))];
-    if (post.summary?.length) {
+    if (post.summary?.length && SUMMARY_STYLES.has(post.style)) {
         // 대표 이미지 바로 아래 3줄 요약: 심플한 카드형 (연한 바탕·얇은 테두리, 줄마다 작은 번호 배지)
         const [bg, accent] = THUMB_COLORS[post.category] || THUMB_COLORS.경제;
         const n = post.summary.length;
@@ -84,7 +90,8 @@ function articleHtml(post, images) {
         parts.push(`<p style="margin:28px 0 30px;border-top:1px solid #ddd"></p>`);
     }
     if (post.sources.length) {
-        const links = post.sources.slice(0, 5).map((s) => `<a href="${esc(s.link)}" style="color:#1c7ed6">${esc(s.title)}</a> (${esc(s.source)})`).join('<br>');
+        // 글마다 바깥 링크가 여러 개 붙지 않게 제목과 언론사만 적는다.
+        const links = post.sources.slice(0, 5).map((s) => `${esc(s.title)} (${esc(s.source)})`).join('<br>');
         parts.push(`<p style="margin:30px 0 14px;font-size:13px;line-height:1.8;color:#888">참고 기사<br>${links}</p>`);
     }
     parts.push(`<p style="margin:0 0 22px;font-size:13px;color:#888">${esc(post.disclaimer)}</p>`);
