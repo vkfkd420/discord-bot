@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<!-- 사무실 자료실. 가상 투자 대결 기록을 /office/library/data(library.js)에서 읽는다. -->
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>민사이공 자료실</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #1b2033; color: #f2efe8; font: 15px/1.6 Pretendard, 'Malgun Gothic', sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 12px 18px; }
+  h1 { font-size: 18px; margin: 0; color: #ffd84d; }
+  header span { color: #a9b0c8; }
+  header a { margin-left: auto; padding: 6px 12px; border-radius: 8px; background: #2c3450; color: #ffd84d; text-decoration: none; }
+  header a:hover { background: #3b4569; }
+  main { max-width: 1080px; margin: 0 auto; padding: 8px 18px 40px; }
+  #tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  #tabs button { padding: 8px 16px; border: 0; border-radius: 8px; background: #2c3450; color: #d5daea; font: inherit; cursor: pointer; }
+  #tabs button[aria-selected=true] { background: #ffd84d; color: #26253a; font-weight: 700; }
+  button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #ffd84d; outline-offset: 2px; }
+  section { margin-bottom: 16px; padding: 16px 18px; border-radius: 12px; background: #232a42; }
+  h2 { margin: 0 0 8px; font-size: 16px; }
+  p { margin: 0 0 8px; } p:last-child { margin: 0; }
+  .soft { color: #a9b0c8; font-size: 13.5px; }
+  .wide { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { color: #a9b0c8; font-weight: 400; font-size: 13px; text-align: left; white-space: nowrap; }
+  th, td { padding: 8px 10px 8px 0; border-bottom: 1px solid #333c5a; vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td:not(:last-child) { white-space: nowrap; }
+  td:last-child:not(.n) { min-width: 220px; }
+  .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .who { white-space: nowrap; font-weight: 700; }
+  .key { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 3px; vertical-align: -1px; }
+  summary { cursor: pointer; }
+  .top { margin-bottom: 10px; font-size: 20px; font-weight: 700; }
+  #legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 10px; font-size: 13.5px; }
+  #plot { position: relative; }
+  #plot svg { display: block; width: 100%; height: 400px; }
+  #tip { position: absolute; top: 6px; padding: 8px 12px; border-radius: 8px; background: #151a2c; font-size: 13px; pointer-events: none; white-space: nowrap; }
+  #tip div { display: flex; justify-content: space-between; gap: 16px; }
+</style>
+</head>
+<body>
+<header><h1>민사이공 자료실</h1><span>가상 돈으로 하는 투자 실험 기록이에요</span><a href="/office/3d">사무실로 돌아가기</a></header>
+<main><div id="tabs" role="tablist"></div><div id="view" aria-live="polite"><p>기록을 불러오는 중이에요.</p></div></main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const won = n => `${Math.round(n / 1e4).toLocaleString()}만 원`;
+const signed = x => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
+const percent = x => `${Math.round(x * 100)}%`;
+const day = (t, time) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', ...(time && { hour: 'numeric' }) });
+const card = (title, ...kids) => el('section', {}, el('h2', { textContent: title }), ...kids);
+const soft = text => el('p', { className: 'soft', textContent: text });
+const swatch = color => { const s = el('i', { className: 'key' }); s.style.background = color; return s; };
+function table(heads, rows) { // heads: [이름, 숫자 칸인지]
+  const cell = (tag, v, num) => el(tag, { className: num ? 'n' : '' }, v);
+  return el('div', { className: 'wide' }, el('table', {}, el('thead', {}, el('tr', {}, ...heads.map(([h, n]) => cell('th', h, n)))), el('tbody', {}, ...rows.map(r => el('tr', {}, ...r.map((v, i) => cell('td', v, heads[i][1])))))));
+}
+const who = (kind, p) => el('span', { className: 'who' }, swatch(p.color), p.name);
+
+// 참가자별 금액 변화. points: [{ t, v: { 참가자: 금액 } }]
+function chart(kind, players, points, start, time) {
+  const box = el('div', { id: 'plot' }), NS = 'http://www.w3.org/2000/svg', H = 400, L = 74, R = 14, T = 12, B = 30;
+  const add = (svg, tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; svg.append(e); return e; };
+  const draw = () => {
+    const W = box.clientWidth; if (!W) return;
+    const all = [start, ...points.flatMap(p => Object.values(p.v))], span = Math.max(Math.max(...all) - Math.min(...all), start * .01);
+    const lo = Math.min(...all) - span * .08, hi = Math.max(...all) + span * .08;
+    const X = i => L + (points[i].t - points[0].t) / (points.at(-1).t - points[0].t) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+    const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', '참가자별 금액 변화. 같은 숫자가 순위 표에 있어요.');
+    const raw = (hi - lo) / 4, unit = 10 ** Math.floor(Math.log10(raw)), gap = [1, 2, 5, 10].map(k => k * unit).find(g => g >= raw);
+    for (let v = Math.ceil(lo / gap) * gap; v <= hi; v += gap) { add(svg, 'line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: '#333c5a' }); add(svg, 'text', { x: L - 8, y: Y(v) + 4, fill: '#a9b0c8', 'font-size': 12, 'text-anchor': 'end' }, `${(v / 1e4).toLocaleString(undefined, { maximumFractionDigits: 1 })}만`); }
+    add(svg, 'line', { x1: L, x2: W - R, y1: Y(start), y2: Y(start), stroke: '#8f98b8', 'stroke-dasharray': '4 4' });
+    for (const [i, a] of [[0, 'start'], [points.length - 1, 'end']]) add(svg, 'text', { x: X(i), y: H - 8, fill: '#a9b0c8', 'font-size': 12, 'text-anchor': a }, day(points[i].t));
+    for (const p of players) add(svg, 'polyline', { points: points.map((q, i) => q.v[p.key] === undefined ? '' : `${X(i)},${Y(q.v[p.key])}`).join(' '), fill: 'none', stroke: p.color, 'stroke-width': 2, 'stroke-linejoin': 'round' });
+    const line = add(svg, 'line', { y1: T, y2: H - B, stroke: '#d5daea', visibility: 'hidden' }), tip = el('div', { id: 'tip', hidden: true });
+    svg.onpointermove = e => {
+      const x = e.clientX - svg.getBoundingClientRect().left; let i = 0; points.forEach((_, k) => { if (Math.abs(X(k) - x) < Math.abs(X(i) - x)) i = k; });
+      line.setAttribute('x1', X(i)); line.setAttribute('x2', X(i)); line.setAttribute('visibility', 'visible');
+      tip.replaceChildren(el('b', { textContent: day(points[i].t, time) }), ...players.filter(p => points[i].v[p.key] !== undefined).sort((a, b) => points[i].v[b.key] - points[i].v[a.key]).map(p => el('div', {}, el('span', {}, swatch(p.color), p.name), won(points[i].v[p.key]))));
+      tip.hidden = false; tip.style.left = `${X(i) > W / 2 ? X(i) - tip.offsetWidth - 12 : X(i) + 12}px`;
+    };
+    svg.onpointerleave = () => { tip.hidden = true; line.setAttribute('visibility', 'hidden'); };
+    box.replaceChildren(svg, tip);
+  };
+  new ResizeObserver(draw).observe(box);
+  return box;
+}
+const flow = (kind, d, start, began, time, empty) => {
+  const points = [{ t: began, v: Object.fromEntries(d.players.map(p => [p.key, start])) }, ...d.history.map(h => ({ t: h.t, v: h.v }))];
+  const [best] = d.players;
+  if (points.length < 2) return card('누가 제일 잘하고 있을까', soft(empty));
+  return card('누가 제일 잘하고 있을까',
+    el('p', { className: 'top', textContent: best.gain === d.players.at(-1).gain ? '아직 모두 같아요' : `지금 1등은 ${best.name}, ${signed(best.gain)}` }),
+    el('div', { id: 'legend' }, ...d.players.map(p => el('span', {}, swatch(p.color), `${p.name} ${signed(p.gain)}`))),
+    chart(kind, d.players, points, start, time));
+};
+
+const VIEWS = {
+  stock: ['주식 대결', ({ stock: d, start }) => {
+    if (!d) return [card('주식 대결', soft('아직 기록이 없어요.'))];
+    const parts = p => {
+      const text = p.parts.map(x => `${x.name} ${percent(x.weight)}`), head = p.holding ? '' : '곧 살 종목: ';
+      return text.length > 4 ? el('details', {}, el('summary', { textContent: `${head}${text.slice(0, 3).join(', ')} 외 ${text.length - 3}개` }), text.slice(3).join(', ')) : head + (text.join(', ') || '고르는 중');
+    };
+    return [
+      flow('stock', d, start, Date.parse(d.began), false, '모두 1,000만 원으로 시작했어요. 첫 거래가 끝나면 여기에 그래프가 나와요.'),
+      card('지금 순위', table([['참가자'], ['금액', 1], ['수익률', 1], ['최대 손실', 1], ['담은 종목']], d.players.map(p => [who('stock', p), won(p.value), signed(p.gain), percent(p.mdd), parts(p)])), soft(d.last ? `${day(d.last)} 종가까지 계산했어요. 매일 아침 8시 10분에 바뀌어요.` : '모두 같은 금액으로 시작했고, 아직 첫 거래 전이에요.')),
+      ...(d.ai ? [card(`정보 수집 AI가 고른 이유 (${day(d.ai.at)})`, table([['종목'], ['이유']], d.ai.picks.map(p => [el('span', { className: 'who', textContent: p.name }), p.why])), ...(d.ai.note ? [soft(d.ai.note)] : []))] : []),
+      ...(d.methods.length ? [card('공부하는 봇이 따르는 투자법', el('p', { textContent: d.methods.join(', ') }))] : []),
+      ...(d.guru.length ? [card('따라 하는 투자자', table([['투자자'], ['공시 날짜', 1]], d.guru.map(g => [g.guru, g.filed])))] : []),
+    ];
+  }],
+  coin: ['코인 대결', ({ coin: d, start }) => {
+    if (!d) return [card('코인 대결', soft('아직 기록이 없어요.'))];
+    const side = s => `오른다 ${s.long}명, 내린다 ${s.short}명`;
+    return [
+      flow('coin', d, start, Date.parse(d.began), true, '모두 1,000만 원으로 시작했어요. 다음 4시간 기록부터 여기에 그래프가 나와요.'),
+      card('지금 순위', table([['참가자'], ['금액', 1], ['수익률', 1], ['최대 손실', 1], ['승률', 1], ['지금']], d.players.map(p => [who('coin', p), won(p.value), signed(p.gain), percent(p.mdd), p.trades ? `${percent(p.wins / p.trades)} (${p.trades}번)` : '매매 전', p.size ? `${p.size > 0 ? '오른다' : '내린다'}에 ${Math.abs(p.size).toFixed(1)}배` : '쉬는 중'])), soft('4시간마다 바뀌어요.')),
+      ...(d.seen ? [card('공개 계정들이 거는 쪽', el('p', { textContent: `고수: ${side(d.seen.pros)}` }), el('p', { textContent: `크게 잃은 사람: ${side(d.seen.losers)}` }))] : []),
+    ];
+  }],
+  calls: ['AI 예측', ({ stock: d }) => {
+    const calls = d?.calls || [], done = calls.filter(c => c.hit !== undefined), hits = done.filter(c => c.hit).length;
+    if (!calls.length) return [card('AI 예측 성적표', soft('아직 예측이 없어요. 금요일 저녁마다 4주 뒤를 예측하고, 때가 되면 실제 가격으로 채점해요.'))];
+    return [card('AI 예측 성적표',
+      el('p', { textContent: done.length ? `${done.length}개 중 ${hits}개를 맞혔어요 (${percent(hits / done.length)}). AI가 말한 확신은 평균 ${Math.round(done.reduce((a, c) => a + c.sure, 0) / done.length)}%였어요.` : `예측 ${calls.length}개가 채점을 기다리고 있어요.` }),
+      soft('4주 뒤 그 나라 지수보다 더 오를지를 맞히는 시험이에요. 50% 근처면 동전 던지기와 비슷해요.'),
+      table([['예측한 날'], ['종목'], ['예측'], ['확신', 1], ['결과'], ['종목 수익률', 1], ['지수 수익률', 1], ['이유']], calls.map(c => [day(c.at), el('span', { className: 'who', textContent: c.name }), c.beat ? '지수보다 더' : '지수보다 덜', `${c.sure}%`, c.hit === undefined ? `${day(c.due)} 채점` : c.hit ? '✅ 맞음' : '❌ 틀림', c.hit === undefined ? '' : signed(c.gain), c.hit === undefined ? '' : signed(c.index), c.why])))];
+  }],
+};
+let data = null, now = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'stock';
+function show() {
+  $('tabs').replaceChildren(...Object.entries(VIEWS).map(([k, [name]]) => { const b = el('button', { textContent: name, onclick: () => { now = k; history.replaceState(null, '', `#${k}`); show(); } }); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === now); return b; }));
+  if (data) $('view').replaceChildren(...VIEWS[now][1](data), soft('가상 돈으로 하는 실험이에요. 투자 권유가 아니에요.'));
+}
+async function load() {
+  try {
+    const res = await fetch('/office/library/data', { signal: AbortSignal.timeout(8000) }); if (!res.ok) throw new Error(res.status);
+    const text = await res.text(); if (text !== load.old) { load.old = text; data = JSON.parse(text); show(); } // 바뀐 게 없으면 보던 화면을 그대로 둔다
+  } catch { if (!data) $('view').replaceChildren(el('p', { textContent: '기록을 불러오지 못했어요. 자비스가 켜져 있으면 잠시 뒤 다시 읽어요.' })); }
+  setTimeout(load, 60000);
+}
+show(); load();
+</script>
+</body>
+</html>

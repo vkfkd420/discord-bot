@@ -1,5 +1,5 @@
 // 아침 브리핑: 평일 08:50에 봇 셋이 한 메시지씩 하루를 알려 준다 (BRIEF_CHANNEL_ID가 있을 때만).
-// 자비스: 오늘 예약과 할 일 / 프라이데이: 밤사이 주요 뉴스 / 이디스: 블로그 상황
+// 자비스: 오늘 예약과 할 일, 지하방 보고(가상 투자 대결 순위) / 프라이데이: 밤사이 주요 뉴스 / 이디스: 블로그 상황
 // 예약·할 일·숫자는 코드가 직접 읽어 적고, AI는 뉴스를 고르고 줄이는 데만 쓴다. "@자비스 아침 브리핑"으로 언제든 볼 수 있다.
 const cron = require('node-cron');
 const { MessageFlags } = require('discord.js');
@@ -11,6 +11,7 @@ const { extractJson, loadHistory } = require('./blog/writer');
 const { numbersIn } = require('./blog/review');
 const growth = require('./blog/growth');
 const office = require('./office/status');
+const library = require('./office/library');
 
 const BRIEF_CRON = '50 8 * * 1-5';
 const ZONE = { timeZone: 'Asia/Seoul' };
@@ -29,6 +30,44 @@ function runsToday(expr) {
     } finally {
         task.destroy();
     }
+}
+
+const percent = (gain) => `${gain >= 0 ? '+' : ''}${(gain * 100).toFixed(1)}%`;
+
+// 순위 한 줄. players: 많이 번 순서
+function rankLine(icon, label, players) {
+    const best = players[0].value;
+    const worst = players.at(-1).value;
+    if (best === worst) return `${icon} ${label}: 아직 모두 동점이에요.`;
+    const spot = (title, value) => {
+        const tied = players.filter((p) => p.value === value);
+        return `${tied.length > 1 ? `공동 ${title} ${tied.length}명` : `${title} ${tied[0].name}`} ${percent(tied[0].gain)}`;
+    };
+    return `${icon} ${label}: ${spot('1등', best)}, ${spot('꼴찌', worst)}`;
+}
+
+// 바로 전 거래일과 순위가 달라진 참가자들. 기록이 이틀 치가 안 되면 null
+function rankMoves({ players, history }) {
+    if (history.length < 2) return null;
+    const [before, now] = history.slice(-2).map(({ v }) => (key) => 1 + Object.values(v).filter((x) => x > v[key]).length);
+    return players.filter((p) => before(p.key) !== now(p.key)).map((p) => `${p.name} ${before(p.key)}→${now(p.key)}등`);
+}
+
+// 지하방 보고: 두 가상 투자 대결의 저장된 순위. 끝의 한마디만 농담이다.
+function cellarPart() {
+    const { stock, coin } = library.data();
+    if (!stock && !coin) return [];
+    office.trip();
+    const lines = ['', '🕳️ **지하방에서 보고서를 받아 왔어요.** (가상 투자 대결)'];
+    if (stock) {
+        lines.push(rankLine('📈', stock.last ? `주식(${Number(stock.last.slice(5, 7))}/${Number(stock.last.slice(8, 10))} 종가)` : '주식', stock.players));
+        const moves = rankMoves(stock);
+        if (moves) lines.push(`↕️ ${moves.length ? `순위 변화: ${moves.join(', ')}` : '주식 순위는 그대로예요.'}`);
+    }
+    if (coin) lines.push(rankLine('🪙', '코인', coin.players));
+    const last = stock?.players.at(-1);
+    if (last?.grumble.length) lines.push(`💬 ${last.name}: "${last.grumble[new Date().getDate() % last.grumble.length]}"`);
+    return lines;
 }
 
 async function jarvisPart() {
@@ -54,6 +93,11 @@ async function jarvisPart() {
     } catch (err) {
         console.error('[아침 브리핑] 할 일을 읽지 못함:', err.message);
         lines.push('✅ 할 일은 읽지 못했어요.');
+    }
+    try {
+        lines.push(...cellarPart());
+    } catch (err) {
+        console.error('[아침 브리핑] 투자 대결을 읽지 못함:', err.message);
     }
     return lines.join('\n');
 }

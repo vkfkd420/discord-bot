@@ -1,4 +1,4 @@
-// 민사이공 사무실 화면(office.html, office3d.html)에 보여 줄 봇들의 지금 상태. 메모리에만 두고, 재시작하면 비워진다.
+// 민사이공 사무실 화면(office3d.html)에 보여 줄 봇들의 지금 상태. 메모리에만 두고, 재시작하면 비워진다.
 // 봇 코드에서는 startJob()으로 일을 시작하고 job.set()으로 단계를 바꾸고 job.end()로 끝낸다.
 // 단계: desk(책상에서 일하기) | news(기사 찾기) | draw(그림 그리기) | meet(회의 탁자, 말하는 봇만 text가 있다)
 const BOOT = Date.now();
@@ -7,6 +7,7 @@ const MAX_LOG = 30;
 const jobs = new Map(); // id → { id, bot, stage, text, step, total }
 const log = []; // { n, at, bot, text }
 const handoffs = []; // { n, to }
+const trips = []; // { n } 자비스가 지하방에 보고서를 받으러 간 일
 let seq = 0;
 
 const short = (text, max = 40) => {
@@ -41,6 +42,13 @@ function handoff(to) {
     note('jarvis', `${to === 'edith' ? '이디스' : '프라이데이'}에게 일을 넘겼어요`);
 }
 
-const snapshot = () => ({ boot: BOOT, seq, jobs: [...jobs.values()], log, handoffs });
+// 자비스가 지하방에서 투자 대결 보고서를 받아 온다.
+function trip() {
+    trips.push({ n: ++seq });
+    if (trips.length > 5) trips.shift();
+    note('jarvis', '지하방에 보고서를 받으러 갔어요');
+}
 
-module.exports = { startJob, note, handoff, snapshot, short };
+const snapshot = () => ({ boot: BOOT, seq, jobs: [...jobs.values()], log, handoffs, trips });
+
+module.exports = { startJob, note, handoff, trip, snapshot, short };

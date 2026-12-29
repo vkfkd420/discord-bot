@@ -31,6 +31,7 @@ const { reviewPost } = require('./blog/review');
 const { addStory } = require('./blog/story');
 const keywords = require('./blog/keywords');
 const office = require('./office/status');
+const library = require('./office/library');
 
 const NAME = '이디스';
 const BUTTON_PREFIX = 'blog:';
@@ -579,8 +580,9 @@ async function createDraft(channel, { topic, category = '경제', related = null
 }
 
 // [초안 열기] 주소를 이 컴퓨터(127.0.0.1)에서만 열어 준다. /blog/{초안 ID} → 저장해 둔 최신 초안 HTML.
-// /office → 봇들이 일하는 모습을 보여 주는 사무실 화면(픽셀), /office/3d → 같은 화면의 3D 버전.
-// /office/state → 두 화면이 읽는 지금 상태, /office/board → 3D 전광판에 보여 줄 블로그 숫자.
+// /office, /office/3d → 봇들이 일하는 모습을 보여 주는 3D 사무실 화면.
+// /office/state → 사무실 화면이 읽는 지금 상태, /office/board → 3D 전광판에 보여 줄 블로그 숫자.
+// /office/library → 가상 투자 대결 기록을 보여 주는 자료실, /office/library/data → 자료실이 읽는 기록.
 function startPreviewServer() {
     const server = http.createServer((req, res) => {
         const url = req.url.split('?')[0];
@@ -600,8 +602,19 @@ function startPreviewServer() {
             res.end(JSON.stringify(board));
             return;
         }
+        if (url === '/office/library/data') {
+            let data = null;
+            try {
+                data = library.data();
+            } catch (err) {
+                console.error(`[${NAME}] 자료실 기록을 읽지 못함:`, err.message);
+            }
+            res.writeHead(data ? 200 : 500, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify(data));
+            return;
+        }
         const m = /^\/blog\/([a-z0-9]{6,12})$/.exec(url);
-        const page = { '/office': 'office.html', '/office/3d': 'office3d.html' }[url];
+        const page = { '/office': 'office3d.html', '/office/3d': 'office3d.html', '/office/library': 'library.html' }[url];
         const file = page ? path.join(__dirname, 'office', page) : m && path.join(PREVIEW_DIR, `${m[1]}.html`);
         if (!file || !fs.existsSync(file)) {
             res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
