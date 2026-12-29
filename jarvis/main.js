@@ -83,9 +83,9 @@ async function main() {
     registerScheduler(client);
 
     // 자비스가 일을 넘기는 보조봇 (FRIDAY_DISCORD_TOKEN이 있을 때만, helper.config.js)
-    startHelperBot({ jarvisClient: client, allowedUserIds });
+    const helperClient = startHelperBot({ jarvisClient: client, allowedUserIds });
     // 네이버 블로그 글쓰기 봇 (EDITH_DISCORD_TOKEN이 있을 때만, blogBot.js)
-    startBlogBot({ jarvisClient: client, allowedUserIds });
+    startBlogBot({ jarvisClient: client, helperClient, allowedUserIds });
 
     // 대화로 등록한 예약 작업(modules/schedule.js)을 실행한다. 예약 모듈을 끈 경우에는 돌리지 않는다.
     if (modules.some((m) => m.name === 'schedule')) {

@@ -86,6 +86,10 @@ function buildArgs(context, viewFile) {
         '--no-session-persistence',
     ];
     if (MODEL) args.push('--model', MODEL);
+    if (context.images) { // 그림을 같이 넘길 때는 입출력이 한 줄에 JSON 하나인 형식이어야 한다
+        args[args.indexOf('--output-format') + 1] = 'stream-json';
+        args.push('--input-format', 'stream-json', '--verbose');
+    }
     if (context.noTools) return args; // 글쓰기처럼 도구 없이 글만 받는 호출 (runClaudeText)
     args.push('--mcp-config', buildJarvisMcpConfig(context, viewFile));
     if (MCP_CONFIG) args.push(MCP_CONFIG);
@@ -143,7 +147,7 @@ function runCli(prompt, context, viewFile) {
             clearTimeout(timer);
             let parsed = null;
             try {
-                parsed = JSON.parse(stdout);
+                parsed = JSON.parse(context.images ? stdout.trim().split('\n').pop() : stdout);
             } catch {
                 // JSON이 아니면 아래에서 stderr와 함께 오류로 처리한다.
             }
@@ -158,7 +162,16 @@ function runCli(prompt, context, viewFile) {
         // claude가 입력을 읽기 전에 바로 끝나면 쓰기 오류(EPIPE)가 나는데, 받는 곳이 없으면 자비스 전체가 꺼진다.
         // 실패 내용은 위 'close'에서 오류로 알려 주므로 여기서는 무시한다.
         child.stdin.on('error', () => {});
-        child.stdin.end(prompt);
+        child.stdin.end(context.images ? `${JSON.stringify({
+            type: 'user',
+            message: {
+                role: 'user',
+                content: [
+                    ...context.images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mime, data: i.data } })),
+                    { type: 'text', text: prompt },
+                ],
+            },
+        })}\n` : prompt);
     });
 }
 
@@ -186,9 +199,9 @@ async function runCliAgent(userText, context = {}, history = []) {
     };
 }
 
-// 도구 없이 글만 받는다 (블로그 글쓰기 등). 응답 문자열을 돌려준다.
-function runClaudeText(prompt, systemPrompt, { timeoutMs } = {}) {
-    return runCli(prompt, { systemPrompt, noTools: true, timeoutMs }, null);
+// 도구 없이 글만 받는다 (블로그 글쓰기 등). 응답 문자열을 돌려준다. images: [{ mime, data(base64) }]
+function runClaudeText(prompt, systemPrompt, { timeoutMs, images } = {}) {
+    return runCli(prompt, { systemPrompt, noTools: true, timeoutMs, images }, null);
 }
 
 module.exports = { runCliAgent, runClaudeText, SYSTEM_PROMPT };

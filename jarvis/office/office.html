@@ -50,6 +50,7 @@ const SPOTS = {
   jarvisDesk: [44, 98, 'up'], fridayDesk: [116, 98, 'up'], edithDesk: [188, 98, 'up'],
   news: [240, 92, 'up'], easel: [284, 100, 'up'],
   sofaL: [36, 164, 'down'], sofaR: [60, 164, 'down'], coffee: [284, 172, 'up'],
+  meetJarvis: [164, 178, 'up'], meetFriday: [136, 156, 'right'], meetEdith: [192, 156, 'left'],
   toEdith: [212, 100, 'left'], toFriday: [140, 100, 'left'], window: [76, 116, 'up'], plant: [228, 180, 'down'],
 };
 // 지나갈 수 없는 가구 [x, y, w, h]
@@ -106,9 +107,9 @@ const LEGS = {
   side: [['...LLLLLL...', '....LLLL....', '....KKKKK...'], ['...LLLLLL...', '..LLL..LLL..', '..KK...KKK..'], ['...LLLLLL...', '....LLLL....', '....KKKKK...']],
 };
 const BOTS = {
-  jarvis: { name: '자비스', color: '#3f7fc4', desk: 'jarvisDesk', robot: true, pal: { H: '#c3cedb', V: '#5fe6ff', S: '#c3cedb', B: '#2f4f86', D: '#24406f', T: '#c23b4a', L: '#28304a' } },
-  friday: { name: '프라이데이', color: '#3c8f5f', desk: 'fridayDesk', pal: { H: '#c8582c', S: '#f6cfa8', B: '#3c9a68', D: '#2d7a51', T: '#ffe9a8', L: '#4a4f66' } },
-  edith: { name: '이디스', color: '#8a55b5', desk: 'edithDesk', pal: { H: '#3a2c4d', S: '#f3c7a5', B: '#9a62c4', D: '#7c4ba2', T: '#ffd84d', L: '#3a3550' } },
+  jarvis: { name: '자비스', color: '#3f7fc4', desk: 'jarvisDesk', seat: 'meetJarvis', robot: true, pal: { H: '#c3cedb', V: '#5fe6ff', S: '#c3cedb', B: '#2f4f86', D: '#24406f', T: '#c23b4a', L: '#28304a' } },
+  friday: { name: '프라이데이', color: '#3c8f5f', desk: 'fridayDesk', seat: 'meetFriday', pal: { H: '#c8582c', S: '#f6cfa8', B: '#3c9a68', D: '#2d7a51', T: '#ffe9a8', L: '#4a4f66' } },
+  edith: { name: '이디스', color: '#8a55b5', desk: 'edithDesk', seat: 'meetEdith', pal: { H: '#3a2c4d', S: '#f3c7a5', B: '#9a62c4', D: '#7c4ba2', T: '#ffd84d', L: '#3a3550' } },
 };
 Object.entries(BOTS).forEach(([id, b]) => {
   const [x, y, face] = SPOTS[b.desk];
@@ -261,14 +262,14 @@ async function playHandoff(T) {
 }
 
 // 실제로 하는 일(b.job)에 맞는 자리로 보낸다. 일이 없으면 쉰다.
-const PLACE = { news: () => ['news', 'read'], draw: () => ['easel', 'paint'], desk: b => [b.desk, 'type'] };
+const PLACE = { news: () => ['news', 'read'], draw: () => ['easel', 'paint'], meet: b => [b.seat, 'idle'], desk: b => [b.desk, 'type'] };
 function direct(b) {
   if (b.scene) return;
   if (b.job) {
     const [spot, anim] = (PLACE[b.job.stage] || PLACE.desk)(b);
-    if (b.key !== spot) { free(b); b.key = spot; b.had = true; b.done = ''; walk(b, spot, b.job.text); }
-    b.status = b.job.text;
-    if (!b.path.length) { setState(b, anim, b.job.text); b.face = 'up'; }
+    if (b.key !== spot) { free(b); b.key = spot; b.had = true; b.done = ''; walk(b, spot); }
+    b.status = b.job.text || '회의 듣는 중';
+    if (!b.path.length) { setState(b, anim, b.job.text); b.face = SPOTS[spot][2]; }
   } else if (b.had) {                                                       // 막 끝났으면 돌아서서 알린다
     b.had = false; free(b); b.face = 'down';
     setState(b, 'idle', b.done, '일을 마쳤어요');

@@ -39,13 +39,6 @@ function recordPost(entry) {
     fs.renameSync(tmp, HISTORY_FILE);
 }
 
-// 오늘(한국 시각) [올렸어요]로 기록한 글이 있는지
-function postedToday() {
-    const day = (d) => new Date(d).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' });
-    const today = day(Date.now());
-    return loadHistory().some((p) => p.at && day(p.at) === today);
-}
-
 function newsLine(n, i) {
     const day = n.publishedAt.slice(5, 10);
     return `${i + 1}. [${day} ${n.category || '경제'}·${n.region === 'kr' ? '한국' : '미국'}·${n.source}] ${n.title}`;
@@ -84,7 +77,8 @@ async function focusNews(focus) {
 
 // 최근 이슈에서 주제 후보를 고른다. [{ topic, category, reason, related: [기사] }]
 // focus: 사용자가 말한 분야·키워드 (없으면 전 분야), shown: 이미 보여 준 후보 이름들, live: 최근 24시간 기사만
-async function suggestTopics({ focus = null, shown = [], live = false } = {}) {
+// guide: 운영 회의에서 정한 방향 (growth.js)
+async function suggestTopics({ focus = null, shown = [], live = false, guide = '' } = {}) {
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const news = (focus ? await focusNews(focus) : recentNews(SUGGEST_DAYS))
         .filter((n) => !live || n.publishedAt >= dayAgo)
@@ -94,6 +88,7 @@ async function suggestTopics({ focus = null, shown = [], live = false } = {}) {
     const prompt = [
         `최근에 쓴 주제: ${recentTopics.length ? recentTopics.join(', ') : '(없음)'}`,
         `이미 보여 준 후보: ${shown.length ? shown.join(', ') : '(없음)'}`,
+        ...(guide ? [`이번에 우선할 방향: ${guide}`] : []),
         '',
         '뉴스 목록:',
         ...news.map(newsLine),
@@ -237,11 +232,12 @@ function styleRules(recent) {
 }
 
 // 글 쓰기. { topic, category, title, thumbnail, blocks, tags, sources, disclaimer }
-async function writePost(topic, related = [], category = '경제') {
+// angle: 운영 회의에서 정한 글 방향 (없어도 된다)
+async function writePost(topic, related = [], category = '경제', angle = '') {
     const evidence = related.length
         ? related.map((n, i) => `${newsLine(n, i)}${n.summary ? `\n   ${n.summary.replace(/\s+/g, ' ').slice(0, 200)}` : ''}`).join('\n')
         : '(관련 뉴스를 찾지 못했습니다. 일반적인 개념 설명 위주로 쓰고 구체적인 수치는 쓰지 마세요. numbers·news 블록은 쓰지 마세요.)';
-    const prompt = `분야: ${category}\n주제: ${topic}\n\n근거 뉴스:\n${evidence}`;
+    const prompt = `분야: ${category}\n주제: ${topic}${angle ? `\n글 방향: ${angle}` : ''}\n\n근거 뉴스:\n${evidence}`;
     const recentStyles = loadHistory().map((p) => p.style).filter(Boolean).slice(-3);
     const data = extractJson(await runClaudeText(prompt, `${WRITE_PROMPT}\n\n${styleRules(recentStyles)}\n\n${categoryRules(category)}`, { timeoutMs: TIMEOUT_MS }));
     const isMoney = MONEY_CATEGORIES.has(category);
@@ -287,4 +283,4 @@ function postToText(post) {
     return parts.join('\n');
 }
 
-module.exports = { suggestTopics, findRelatedNews, writePost, postToText, recordPost, postedToday, loadHistory, plain };
+module.exports = { suggestTopics, findRelatedNews, writePost, postToText, recordPost, loadHistory, plain, extractJson };

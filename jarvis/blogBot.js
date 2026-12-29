@@ -4,30 +4,34 @@
 //
 // - 멘션: "@이디스 FOMC 금리 결정 정리해줘" → 그 주제로 초안, "@이디스 주제 추천해줘"(또는 내용 없이) → 최근 이슈 주제 후보 8개
 // - 자비스가 넘긴 요청도 받는다 (형식은 helper.js의 parseHandoff와 같음)
-// - 매일 BLOG_CRON(기본 19:00)에 BLOG_CHANNEL_ID 채널에 주제 후보를 올리고, 번호를 고르면 초안을 쓴다
+// - 평일 BLOG_MEETING_CRON(기본 09:30·13:30)에 봇 셋이 방문자 수를 보고 쓸 글을 정하는 운영 회의를 열고, 끝나면 바로 초안을 쓴다
+//   ("@이디스 회의하자"로도 열림). 오늘 쓴 초안이 아직 안 올라갔으면 정해진 회의는 쉰다
 // - 초안 카드에 HTML과 사진을 첨부한다. 네이버에 올라오면 RSS로 알아서 확인해 기록하고([올렸어요] 버튼도 가능), 다음 주제와 겹치지 않게 한다.
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const cron = require('node-cron');
 const axios = require('axios');
-const { Client, GatewayIntentBits, Partials, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder, MessageFlags } = require('discord.js');
+const { Client, GatewayIntentBits, Partials, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder, MessageFlags, SnowflakeUtil } = require('discord.js');
 const { parseHandoff } = require('./helper');
 const { setBlogBotUserId } = require('./helperRef');
 const { collectNews } = require('./blog/newsArchive');
-const { suggestTopics, findRelatedNews, writePost, postToText, recordPost, postedToday, loadHistory } = require('./blog/writer');
+const { suggestTopics, findRelatedNews, writePost, postToText, recordPost, loadHistory } = require('./blog/writer');
 const { buildImages, GPT_RULES } = require('./blog/images');
 const { fetchBlogPosts, similarity } = require('./blog/naverRss');
 const { findOrCreateDailyThread } = require('../stock-bot/src/service/dailyThread');
 const { postToHtml } = require('./blog/render');
 const { uploadImages, checkImageHost } = require('./blog/imageHost');
 const { drawIllustration, checkCodex } = require('./blog/codexImage');
+const growth = require('./blog/growth');
 const office = require('./office/status');
 
 const NAME = '이디스';
 const BUTTON_PREFIX = 'blog:';
 const DRAFTS_FILE = path.join(__dirname, 'data', 'blog-drafts.json');
 const DAILY_CRON = process.env.BLOG_CRON || '0 19 * * *';
+
+const MEETING_CRON = process.env.BLOG_MEETING_CRON || '30 9,13 * * 1-5';
 
 const SUGGEST_FILE = path.join(__dirname, 'data', 'blog-suggestions.json');
 
@@ -53,6 +57,15 @@ function saveStore(file, id, value) {
 
 const loadDrafts = () => loadStore(DRAFTS_FILE);
 const saveDraft = (id, draft) => saveStore(DRAFTS_FILE, id, draft);
+// 오늘 쓴 초안 중 아직 네이버에 안 올라간 것. 초안을 쓴 뒤에 올라온 글이 있으면 그걸로 대신한 것으로 본다.
+function waitingDraft() {
+    const date = (t) => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+    const lastPost = Math.max(0, ...loadHistory().map((p) => Date.parse(p.at) || 0));
+    return Object.values(loadDrafts()).find((d) => {
+        const at = d.messageId ? SnowflakeUtil.timestampFrom(d.messageId) : 0; // 초안 카드를 올린 시각
+        return at > lastPost && date(at) === date(Date.now());
+    });
+}
 const newId = () => Math.random().toString(36).slice(2, 10);
 
 // "FOMC 금리 결정 정리해서 블로그 써줘" → "FOMC 금리 결정". 비었거나 "핫한/알아서"면 null(핫한 주제로).
@@ -177,6 +190,99 @@ const BLOG_THREAD_PREFIX = '📝 오늘의 블로그 · ';
 async function threadFor(channel) {
     if (!channel || channel.isThread?.() || !channel.threads) return channel;
     return (await findOrCreateDailyThread(channel, { prefix: BLOG_THREAD_PREFIX, reason: '블로그 초안' })) || channel;
+}
+
+const isMeetingRequest = (text) => /^(블로그\s*)?(운영\s*)?회의\s*(좀\s*)?(하자|해|해줘|해 줘|열어줘|열어 줘|시작|시작해|시작해줘|시작하자|소집)?[.!?~]*$/.test(String(text || '').trim());
+
+// 봇 셋이 오늘의 블로그 스레드에서 회의를 하고 결정 카드를 올린다. 결과: { channel, topic } (회의를 못 마쳤으면 null)
+// clients: { jarvis, friday, edith }. 그 봇이 채널에 글을 못 쓰면 이디스가 이름을 붙여 대신 올린다.
+let meetingNow = false;
+async function holdMeeting(channel, { requester, clients }) {
+    if (meetingNow) {
+        await channel.send('지금 회의하는 중이에요. 끝나면 결과를 올릴게요.');
+        return null;
+    }
+    meetingNow = true;
+    const jobs = {};
+    let typing = null;
+    try {
+        channel = await threadFor(channel);
+        await channel.send('🗣️ **블로그 운영 회의를 시작할게요.** (5분 안팎)');
+        for (const bot of Object.keys(clients)) jobs[bot] = office.startJob(bot, 'meet', '');
+        const show = (speaker, text) => {
+            for (const [bot, job] of Object.entries(jobs)) job.set('meet', bot === speaker ? text : '');
+        };
+        const names = { jarvis: '자비스', friday: '프라이데이', edith: NAME };
+        // 생각하는 동안 "입력 중"을 띄우고(10초면 사라져 8초마다 다시), 그 봇이 읽은 앞 발언에 ✅를 단다.
+        const said = []; // { id, bot, readBy }
+        const onThink = async (bot) => {
+            show(bot, '음, 생각 좀 해 볼게요…');
+            const unread = said.filter((m) => m.bot !== bot && !m.readBy.has(bot));
+            for (const m of unread) m.readBy.add(bot);
+            try {
+                const own = await clients[bot].channels.fetch(channel.id);
+                clearInterval(typing);
+                const type = () => own.sendTyping().catch(() => {});
+                typing = setInterval(type, 8000);
+                type();
+                for (const m of unread) await own.messages.react(m.id, '✅');
+            } catch (err) {
+                console.error(`[${NAME}] ${names[bot]} 읽음 표시 실패:`, err.message);
+            }
+        };
+        const onSay = async (bot, { say, bubble }) => {
+            clearInterval(typing);
+            show(bot, office.short(bubble || say, 40));
+            const payload = { content: String(say).slice(0, 1800), allowedMentions: { parse: [] } };
+            try {
+                const sent = await (await clients[bot].channels.fetch(channel.id)).send(payload);
+                said.push({ id: sent.id, bot, readBy: new Set() });
+            } catch (err) {
+                console.error(`[${NAME}] ${names[bot]}이(가) 회의 스레드에 글을 쓰지 못함:`, err.message);
+                await channel.send({ ...payload, content: `**${names[bot]}:** ${payload.content}` });
+            }
+        };
+        await collectNews().catch((err) => console.error(`[${NAME}] 뉴스 수집 실패:`, err.message));
+        await growth.sampleVisitors(process.env.NAVER_BLOG_ID).catch((err) => console.error(`[${NAME}] 방문자 수 기록 실패:`, err.message));
+        const shown = Object.values(loadStore(SUGGEST_FILE)).slice(-5).flatMap((s) => s.topics.map((t) => t.topic));
+        const { topics, pick, hypothesis } = await growth.runMeeting({ blogId: process.env.NAVER_BLOG_ID, shown, onSay, onThink });
+        const sid = newId();
+        saveStore(SUGGEST_FILE, sid, { topics, requester });
+        const rows = suggestionRows(sid, topics.length);
+        rows[0].components[pick].setDisabled(true); // 바로 쓰는 주제라 누를 필요가 없다
+        const { goal, samples } = growth.load();
+        const embed = new EmbedBuilder()
+            .setColor(0xffd84d)
+            .setTitle(`📌 오늘의 결정: ${pick + 1}번 ${topics[pick].topic}`.slice(0, 250))
+            .setDescription([
+                `**글 방향** ${topics[pick].angle}`,
+                `**예상** ${hypothesis || '(없음)'}`,
+                topics.length > 1 && `\n**다른 후보**\n${topics.map((t, i) => i !== pick && `${i + 1}. ${t.topic} — ${t.angle}`).filter(Boolean).join('\n')}`,
+            ].filter(Boolean).join('\n').slice(0, 4000))
+            .setFooter({ text: `다른 번호를 누르면 그 주제로도 써요 · 목표 하루 ${goal.daily}명 (${goal.until}까지)${samples.length ? ` · 누적 ${samples.at(-1).total.toLocaleString()}명` : ''}` });
+        await channel.send({ content: `<@${requester}> 회의가 끝났어요. ${pick + 1}번으로 초안을 쓸게요.`, embeds: [embed], components: rows, allowedMentions: { users: [requester] } });
+        jobs.jarvis.end(`회의 결정: ${topics[pick].topic}`);
+        return { channel, topic: topics[pick] };
+    } catch (err) {
+        console.error(`[${NAME}] 회의 실패:`, err.message);
+        await channel.send(`⚠️ 회의를 끝까지 하지 못했어요: ${err.message}`.slice(0, 1900)).catch(() => {});
+        return null;
+    } finally {
+        clearInterval(typing);
+        for (const job of Object.values(jobs)) job.end();
+        meetingNow = false;
+    }
+}
+
+// 네이버 통계 화면을 캡처해 보내면 숫자를 읽어 다음 회의 자료로 남긴다.
+async function addStats(message, files) {
+    const images = [];
+    for (const a of files.slice(0, 4)) {
+        const res = await axios.get(a.url, { responseType: 'arraybuffer', timeout: 30000 });
+        images.push({ mime: a.contentType.split(';')[0], data: Buffer.from(res.data).toString('base64') });
+    }
+    const text = await growth.readReport(images);
+    await message.reply(text ? `📊 이렇게 읽었어요. 다음 회의에서 쓸게요.\n${text}`.slice(0, 1900) : '통계 화면으로 보이지 않아서 기록하지 않았어요.');
 }
 
 // 최근 이슈에서 주제 후보를 골라 번호 버튼과 함께 보여 준다. 고르면 그 주제로 초안을 쓴다.
@@ -336,7 +442,7 @@ async function drawSlots(card, draftId, job) {
 }
 
 // 주제로 글을 써서 초안 카드를 올린다. related가 없으면 보관함에서 관련 기사를 찾는다.
-async function createDraft(channel, { topic, category = '경제', related = null, reason = '', requester, replyTo = null }) {
+async function createDraft(channel, { topic, category = '경제', related = null, reason = '', angle = '', requester, replyTo = null }) {
     // 일반 채널에서 부르면 오늘 스레드에 쓴다.
     const target = await threadFor(channel);
     if (target !== channel) {
@@ -351,11 +457,11 @@ async function createDraft(channel, { topic, category = '경제', related = null
             related = findRelatedNews(topic);
         }
         job.set('desk', `글 쓰는 중: ${office.short(topic, 25)}`);
-        const post = await writePost(topic, related, category);
+        const post = await writePost(topic, related, category, angle);
         const images = await buildImages(post);
         const id = newId();
         const drawing = images.some((i) => i.scene && !i.png);
-        const draft = { post, reason, requester, channelId: channel.id, ...(drawing && { drawing }) };
+        const draft = { post, reason, angle, requester, channelId: channel.id, ...(drawing && { drawing }) };
         // 카드 메시지 ID를 같이 저장해, 카드에 답장으로 온 그림을 이 초안에 넣을 수 있게 한다.
         const sent = await channel.send(draftPayload(id, draft, images));
         await attachHtml(sent, post, images, id, drawing);
@@ -395,7 +501,7 @@ function startPreviewServer() {
     server.listen(PREVIEW_PORT, '127.0.0.1');
 }
 
-function startBlogBot({ jarvisClient, allowedUserIds }) {
+function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
     const token = process.env.EDITH_DISCORD_TOKEN;
     if (!token) return null;
     startPreviewServer();
@@ -408,7 +514,7 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
 
     client.once('ready', (c) => {
         setBlogBotUserId(c.user.id);
-        console.log(`✅ ${NAME} 로그인 완료: ${c.user.tag} (매일 ${DAILY_CRON} 주제 후보)`);
+        console.log(`✅ ${NAME} 로그인 완료: ${c.user.tag} (블로그 회의 ${MEETING_CRON})`);
         checkImageHost()
             .then(() => console.log(`[${NAME}] 사진 보관(GitHub blog-images) 연결 확인`))
             .catch((err) => console.error(`[${NAME}] 사진 보관(GitHub) 연결 실패:`, err.message));
@@ -448,6 +554,19 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
         }
         if (!requester || !allowedUserIds.includes(requester)) return;
         await message.react('✅').catch(() => {});
+        const pictures = [...message.attachments.values()].filter((a) => (a.contentType || '').startsWith('image/'));
+        if (pictures.length && /통계|방문|조회|유입/.test(text)) {
+            await addStats(message, pictures).catch((err) => message.reply(`⚠️ 통계를 읽지 못했어요: ${err.message}`.slice(0, 1900)).catch(() => {}));
+            return;
+        }
+        const goalMatch = /^(?:블로그\s*)?목표\D{0,15}([\d,]+)\s*명/.exec(text);
+        if (goalMatch) {
+            const daily = Number(goalMatch[1].replace(/,/g, ''));
+            if (!daily) return;
+            const goal = growth.setGoal(daily);
+            await message.reply(`🎯 목표를 바꿨어요: ${goal.until}까지 하루 방문자 ${goal.daily.toLocaleString()}명`);
+            return;
+        }
         // 주제를 주면 바로 쓰고, 없거나 "추천/핫한 주제"면 후보를 보여 준다.
         // 다른 채널(일반 채널, 자비스가 넘긴 요청 등)에서 부르면 블로그 채널(BLOG_CHANNEL_ID)에 올리고 거기로 안내한다.
         const topic = parseTopic(text);
@@ -462,7 +581,8 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
                 await message.reply(`📝 <#${blogChannelId}> 채널에 올릴게요.`).catch(() => {});
             }
         }
-        if (topic) await createDraft(channel, { topic, requester, replyTo });
+        if (isMeetingRequest(text)) await meet(channel, requester);
+        else if (topic) await createDraft(channel, { topic, requester, replyTo });
         else await sendSuggestions(channel, { requester, replyTo, focus: parseFocus(text), live: wantsLive(text) });
     });
 
@@ -490,7 +610,7 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
                 await interaction.update({ content: `👉 ${Number(index) + 1}번 "${chosen.topic}"을(를) 골랐어요.`, components: suggestionRows(id, suggestion.topics.length, true) });
                 await createDraft(interaction.channel, {
                     topic: chosen.topic, category: chosen.category, related: chosen.related,
-                    reason: `${chosen.category} · ${chosen.reason}`, requester: interaction.user.id,
+                    reason: `${chosen.category} · ${chosen.reason}`, angle: chosen.angle, requester: interaction.user.id,
                 });
                 return;
             }
@@ -509,7 +629,7 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
             } else if (action === 'redo') {
                 saveDraft(id, null);
                 await interaction.update({ content: '🔁 다시 쓰는 중이에요 (이 초안은 버렸어요).', components: [buttons(id, true)] });
-                await createDraft(interaction.channel, { topic: draft.post.topic, category: draft.post.category, reason: draft.reason, requester: interaction.user.id });
+                await createDraft(interaction.channel, { topic: draft.post.topic, category: draft.post.category, reason: draft.reason, angle: draft.angle, requester: interaction.user.id });
             } else if (action === 'done') {
                 // 직접 올린 글의 주제를 기록해 두고, 다음 핫한 주제를 고를 때 겹치지 않게 한다.
                 recordPost({ topic: draft.post.topic, title: draft.post.title, style: draft.post.style });
@@ -521,7 +641,7 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
         }
     });
 
-    // 네이버 블로그(NAVER_BLOG_ID) RSS를 매일 주제 후보를 보내기 직전에 보고, 새로 올라온 글을 기록한다 ([올렸어요]를 안 눌러도 된다).
+    // 네이버 블로그(NAVER_BLOG_ID) RSS를 회의 직전과 매일 BLOG_CRON에 보고, 새로 올라온 글을 기록한다 ([올렸어요]를 안 눌러도 된다).
     // 초안 제목과 비슷하면 그 초안 카드를 "올림 확인"으로 바꾼다.
     const checkBlog = async () => {
         const blogId = process.env.NAVER_BLOG_ID;
@@ -550,6 +670,24 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
         }
     };
 
+    // 회의 전에 새로 올라온 글부터 확인한다. 블로그 주소(NAVER_BLOG_ID)를 모르면 볼 숫자가 없어 회의를 열지 않는다.
+    const meet = async (channel, requester, { scheduled = false } = {}) => {
+        if (!process.env.NAVER_BLOG_ID) {
+            await channel.send('NAVER_BLOG_ID가 없어 회의를 열 수 없어요.');
+            return;
+        }
+        await checkBlog();
+        const waiting = scheduled && waitingDraft();
+        if (waiting) {
+            await (await threadFor(channel)).send(`☕ 오늘 쓴 초안 "${waiting.post.title}"이(가) 아직 안 올라가서 이번 회의는 쉴게요. 그래도 하려면 "@이디스 회의하자"라고 불러 주세요.`);
+            return;
+        }
+        const result = await holdMeeting(channel, { requester, clients: { jarvis: jarvisClient, friday: helperClient || client, edith: client } });
+        if (!result) return;
+        const { topic, category, related, reason, angle } = result.topic;
+        await createDraft(result.channel, { topic, category, related, reason: `${category} · ${reason}`, angle, requester });
+    };
+
     // 뉴스를 1시간마다 모아 7일치를 쌓는다 (켜질 때도 한 번).
     const collect = () => collectNews()
         .then((n) => {
@@ -561,23 +699,29 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
     cron.schedule('5 * * * *', collect, { timezone: 'Asia/Seoul' });
     collect();
 
-    // 매일 정해진 시각에 주제 후보를 올린다 (BLOG_CHANNEL_ID가 있을 때만)
+    // 블로그 누적 방문자 수도 1시간마다 기록한다. 하루의 끝(23:59)에도 남겨야 날짜별 방문자가 정확하다.
+    if (process.env.NAVER_BLOG_ID) {
+        const sample = () => growth.sampleVisitors(process.env.NAVER_BLOG_ID)
+            .catch((err) => console.error(`[${NAME}] 방문자 수 기록 실패:`, err.message));
+        cron.schedule('5 * * * *', sample, { timezone: 'Asia/Seoul' });
+        cron.schedule('59 23 * * *', sample, { timezone: 'Asia/Seoul' });
+        sample();
+    }
+
+    // 평일 운영 회의 (BLOG_CHANNEL_ID가 있을 때만)
     if (process.env.BLOG_CHANNEL_ID) {
-        cron.schedule(DAILY_CRON, async () => {
-            // 오늘 이미 올린 글이 있으면 묻지 않는다 (네이버 RSS로 확인하거나 [올렸어요]를 누른 경우).
-            await checkBlog();
-            if (postedToday()) {
-                console.log(`[${NAME}] 오늘 이미 글을 올려서 주제 후보를 건너뜁니다.`);
-                return;
-            }
+        cron.schedule(MEETING_CRON, async () => {
             const channel = await client.channels.fetch(process.env.BLOG_CHANNEL_ID).catch(() => null);
             if (!channel) {
-                console.error(`[${NAME}] BLOG_CHANNEL_ID 채널을 찾지 못해 오늘 주제 후보를 건너뜁니다.`);
+                console.error(`[${NAME}] BLOG_CHANNEL_ID 채널을 찾지 못해 오늘 회의를 건너뜁니다.`);
                 return;
             }
-            await sendSuggestions(channel, { requester: allowedUserIds[0] });
+            await meet(channel, allowedUserIds[0], { scheduled: true });
         }, { timezone: 'Asia/Seoul' });
     }
+
+    // 회의가 없는 주말에도 올린 글을 놓치지 않게 매일 한 번 확인한다.
+    cron.schedule(DAILY_CRON, checkBlog, { timezone: 'Asia/Seoul' });
 
     client.login(token).catch((err) => {
         console.error(`❌ ${NAME} 로그인 실패, 프로세스를 끝내고 다시 시작합니다:`, err.message);
@@ -586,4 +730,4 @@ function startBlogBot({ jarvisClient, allowedUserIds }) {
     return client;
 }
 
-module.exports = { startBlogBot, parseTopic, parseFocus, wantsLive };
+module.exports = { startBlogBot, holdMeeting, isMeetingRequest, parseTopic, parseFocus, wantsLive };
