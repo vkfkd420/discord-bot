@@ -886,4 +886,4 @@ function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
     return client;
 }
 
-module.exports = { postScores, isScoreRequest, startBlogBot, holdMeeting, isMeetingRequest, parseTopic, parseFocus, wantsLive };
+module.exports = { MEETING_CRON, postScores, isScoreRequest, startBlogBot, holdMeeting, isMeetingRequest, parseTopic, parseFocus, wantsLive };

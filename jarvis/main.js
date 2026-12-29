@@ -12,7 +12,8 @@ const { startScheduleRunner } = require('./scheduleRunner');
 const confirm = require('./confirm');
 const worklogCard = require('./worklogCard');
 const { startHelperBot } = require('./helper');
-const { startBlogBot } = require('./blogBot');
+const { startBlogBot, MEETING_CRON } = require('./blogBot');
+const morningBrief = require('./morningBrief');
 const office = require('./office/status');
 
 // 자비스(Claude 구독 비서)를 실행한다 (주식봇 stock-bot/src/index.js와 별개).
@@ -40,8 +41,15 @@ process.on('exit', stopModules);
 process.on('SIGINT', () => process.exit(0));
 process.on('SIGTERM', () => process.exit(0));
 
+const briefClients = {}; // 아침 브리핑을 올릴 봇들 { jarvis, friday, edith }
+
 // 답을 준비하는 동안 사무실 화면(office/)에 일하는 모습으로 보이게 한다.
 async function jarvisAgent(text, context = {}, history) {
+    if (morningBrief.isBriefRequest(text)) {
+        const [mine, ...others] = await morningBrief.makeBrief(MEETING_CRON);
+        const messages = [...(history || []), { role: 'user', content: text }, { role: 'assistant', content: [mine, ...others].map((p) => p.text).join('\n\n') }];
+        return { reply: mine.text, messages, afterReply: () => morningBrief.sendParts(briefClients, context.channelId, others) };
+    }
     const title = context.scheduled && /^\[예약 작업 "(.*?)" 자동 실행\]/.exec(text)?.[1];
     const job = office.startJob('jarvis', 'desk', title ? `예약 작업 하는 중: ${office.short(title, 25)}` : '답변 준비하는 중…');
     try {
@@ -85,7 +93,10 @@ async function main() {
     // 자비스가 일을 넘기는 보조봇 (FRIDAY_DISCORD_TOKEN이 있을 때만, helper.config.js)
     const helperClient = startHelperBot({ jarvisClient: client, allowedUserIds });
     // 네이버 블로그 글쓰기 봇 (EDITH_DISCORD_TOKEN이 있을 때만, blogBot.js)
-    startBlogBot({ jarvisClient: client, helperClient, allowedUserIds });
+    const blogClient = startBlogBot({ jarvisClient: client, helperClient, allowedUserIds });
+    // 평일 아침 브리핑 (BRIEF_CHANNEL_ID가 있을 때만, morningBrief.js)
+    Object.assign(briefClients, { jarvis: client, friday: helperClient, edith: blogClient });
+    morningBrief.startMorningBrief({ clients: briefClients, userId: allowedUserIds[0], meetingCron: MEETING_CRON });
 
     // 대화로 등록한 예약 작업(modules/schedule.js)을 실행한다. 예약 모듈을 끈 경우에는 돌리지 않는다.
     if (modules.some((m) => m.name === 'schedule')) {
