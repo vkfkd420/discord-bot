@@ -6,6 +6,7 @@ const MODULES = {
     devlog: () => require('./devlog'),
     schedule: () => require('./schedule'),
     handoff: () => require('./handoff'),
+    contest: () => require('./contest'),
 };
 
 // only: 보조봇처럼 쓸 모듈 이름을 직접 정할 때 (없으면 .env의 JARVIS_MODULES)

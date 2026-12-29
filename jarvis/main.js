@@ -14,6 +14,8 @@ const worklogCard = require('./worklogCard');
 const { startHelperBot } = require('./helper');
 const { startBlogBot, MEETING_CRON } = require('./blogBot');
 const morningBrief = require('./morningBrief');
+const contest = require('./trader/contest');
+const stockContest = require('./stocks/contest');
 const office = require('./office/status');
 
 // 자비스(Claude 구독 비서)를 실행한다 (주식봇 stock-bot/src/index.js와 별개).
@@ -49,6 +51,14 @@ async function jarvisAgent(text, context = {}, history) {
         const [mine, ...others] = await morningBrief.makeBrief(MEETING_CRON);
         const messages = [...(history || []), { role: 'user', content: text }, { role: 'assistant', content: [mine, ...others].map((p) => p.text).join('\n\n') }];
         return { reply: mine.text, messages, afterReply: () => morningBrief.sendParts(briefClients, context.channelId, others) };
+    }
+    if (contest.isContestRequest(text)) {
+        const reply = contest.report(await contest.tick());
+        return { reply, messages: [...(history || []), { role: 'user', content: text }, { role: 'assistant', content: reply }] };
+    }
+    if (stockContest.isStockContestRequest(text)) {
+        const reply = stockContest.report(await stockContest.latest());
+        return { reply, messages: [...(history || []), { role: 'user', content: text }, { role: 'assistant', content: reply }] };
     }
     const title = context.scheduled && /^\[예약 작업 "(.*?)" 자동 실행\]/.exec(text)?.[1];
     const job = office.startJob('jarvis', 'desk', title ? `예약 작업 하는 중: ${office.short(title, 25)}` : '답변 준비하는 중…');
@@ -97,6 +107,11 @@ async function main() {
     // 평일 아침 브리핑 (BRIEF_CHANNEL_ID가 있을 때만, morningBrief.js)
     Object.assign(briefClients, { jarvis: client, friday: helperClient, edith: blogClient });
     morningBrief.startMorningBrief({ clients: briefClients, userId: allowedUserIds[0], meetingCron: MEETING_CRON });
+
+    // 비트코인 가상 매매 대결 (trader/contest.js, 실제 돈은 쓰지 않음)
+    contest.startContest(client);
+    // 주식 가상 투자 대결 (stocks/contest.js, 실제 돈은 쓰지 않음)
+    stockContest.startStockContest(client);
 
     // 대화로 등록한 예약 작업(modules/schedule.js)을 실행한다. 예약 모듈을 끈 경우에는 돌리지 않는다.
     if (modules.some((m) => m.name === 'schedule')) {
