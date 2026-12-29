@@ -221,6 +221,9 @@ const isMeetingRequest = (text) => /^(블로그\s*)?(운영\s*)?회의\s*(좀\s*
 // 봇 셋이 오늘의 블로그 스레드에서 회의를 하고 결정 카드를 올린다. 결과: { channel, topic } (회의를 못 마쳤으면 null)
 // clients: { jarvis, friday, edith }. 그 봇이 채널에 글을 못 쓰면 이디스가 이름을 붙여 대신 올린다.
 let meetingNow = false;
+// 회의가 고른 글을 쓰는 중이면 { dropped, stop }. 회의 카드의 [다시 추천]을 누르면 그 글은 버린다. 후보 ID → 상태
+const meetingRuns = new Map();
+
 async function holdMeeting(channel, { requester, clients }) {
     if (meetingNow) {
         await channel.send('지금 회의하는 중이에요. 끝나면 결과를 올릴게요.');
@@ -274,6 +277,8 @@ async function holdMeeting(channel, { requester, clients }) {
         saveStore(SUGGEST_FILE, sid, { topics, requester });
         const rows = suggestionRows(sid, topics.length);
         rows[0].components[pick].setDisabled(true); // 바로 쓰는 주제라 누를 필요가 없다
+        const run = {};
+        meetingRuns.set(sid, run);
         const { goal, samples } = growth.load();
         const embed = new EmbedBuilder()
             .setColor(0xffd84d)
@@ -284,10 +289,10 @@ async function holdMeeting(channel, { requester, clients }) {
                 `**예상** ${hypothesis || '(없음)'}`,
                 topics.length > 1 && `\n**다른 후보**\n${topics.map((t, i) => i !== pick && `${i + 1}. ${t.topic} — ${t.angle}`).filter(Boolean).join('\n')}`,
             ].filter(Boolean).join('\n').slice(0, 4000))
-            .setFooter({ text: `다른 번호를 누르면 그 주제로도 써요 · 목표 하루 ${goal.daily}명 (${goal.until}까지)${samples.length ? ` · 누적 ${samples.at(-1).total.toLocaleString()}명` : ''}` });
+            .setFooter({ text: `다른 번호를 누르면 그 주제로도 쓰고, [다시 추천]을 누르면 이 글은 그만 써요 · 목표 하루 ${goal.daily}명 (${goal.until}까지)${samples.length ? ` · 누적 ${samples.at(-1).total.toLocaleString()}명` : ''}` });
         await channel.send({ content: `<@${requester}> 회의가 끝났어요. ${pick + 1}번으로 초안을 쓸게요.`, embeds: [embed], components: rows, allowedMentions: { users: [requester] } });
         jobs.jarvis.end(`회의 결정: ${topics[pick].topic}`);
-        return { channel, topic: topics[pick] };
+        return { channel, topic: topics[pick], sid, run };
     } catch (err) {
         console.error(`[${NAME}] 회의 실패:`, err.message);
         await channel.send(`⚠️ 회의를 끝까지 하지 못했어요: ${err.message}`.slice(0, 1900)).catch(() => {});
@@ -541,8 +546,28 @@ async function checkDraft(written, job) {
     }
 }
 
-// 주제로 글을 써서 초안 카드를 올린다. related가 없으면 보관함에서 관련 기사를 찾는다.
-async function createDraft(channel, { topic, category = '경제', related = null, reason = '', angle = '', requester, replyTo = null }) {
+// 그림을 그리는 중인 초안을 버린다. 그리던 그림은 초안이 없어진 것을 보고 멈춘다.
+async function dropDraft(channel, id, { messageId }) {
+    saveDraft(id, null);
+    const card = await channel.messages.fetch(messageId).catch(() => null);
+    await card?.edit({ content: '❎ 다시 추천을 눌러서 버린 초안이에요.', components: [buttons(id, true)] }).catch(() => {});
+}
+
+// 회의 카드에서 [다시 추천]을 눌렀을 때: 회의가 고른 글이 아직 완성 전이면 버린다. 다 쓴 초안은 그대로 둔다.
+async function dropMeetingDraft(channel, sid) {
+    const run = meetingRuns.get(sid);
+    if (run) {
+        run.dropped = true;
+        await run.stop?.();
+        return true;
+    }
+    const [id, draft] = Object.entries(loadDrafts()).find(([, d]) => d.sid === sid && d.drawing) || [];
+    if (id) await dropDraft(channel, id, draft);
+    return Boolean(id);
+}
+
+// 주제로 글을 써서 초안 카드를 올린다. sid·run은 회의가 고른 글일 때만 있다. related가 없으면 보관함에서 관련 기사를 찾는다.
+async function createDraft(channel, { topic, category = '경제', related = null, reason = '', angle = '', requester, replyTo = null, sid, run = {} }) {
     // 일반 채널에서 부르면 오늘 스레드에 쓴다.
     const target = await threadFor(channel);
     if (target !== channel) {
@@ -551,31 +576,43 @@ async function createDraft(channel, { topic, category = '경제', related = null
     }
     const working = await (replyTo ? replyTo.reply(`✍️ "${topic}" 블로그 글을 쓰는 중이에요… (1분 안팎)`) : channel.send(`✍️ "${topic}" 블로그 글을 쓰는 중이에요… (1분 안팎)`));
     const job = office.startJob('edith', related ? 'desk' : 'news', '자료 찾는 중…');
+    run.stop = async () => {
+        job.end('다시 추천을 눌러서 쓰던 글을 버렸어요');
+        await working.delete().catch(() => {});
+    };
     try {
+        if (run.dropped) return await run.stop();
         if (!related) {
             await collectNews().catch((err) => console.error(`[${NAME}] 뉴스 수집 실패:`, err.message));
             related = findRelatedNews(topic);
         }
         job.set('desk', `글 쓰는 중: ${office.short(topic, 25)}`);
         const written = await writePost(topic, related, category, angle);
+        if (run.dropped) return;
         await working.edit(`🔍 "${topic}" 초안을 프라이데이가 확인하는 중이에요… (2~4분)`).catch(() => {});
         const { post, review } = await checkDraft(written, job);
         const images = await buildImages(post);
+        if (run.dropped) return;
         const id = newId();
         const drawing = images.some((i) => i.scene && !i.png);
-        const draft = { post, review, reason, angle, requester, channelId: channel.id, ...(drawing && { drawing }) };
+        const draft = { post, review, reason, angle, requester, channelId: channel.id, ...(sid && { sid }), ...(drawing && { drawing }) };
         // 카드 메시지 ID를 같이 저장해, 카드에 답장으로 온 그림을 이 초안에 넣을 수 있게 한다.
         const sent = await channel.send(draftPayload(id, draft, images));
         await attachHtml(sent, post, images, id, drawing);
         saveDraft(id, { ...draft, messageId: sent.id });
+        if (run.dropped) return await dropDraft(channel, id, { messageId: sent.id }); // 카드를 올리는 사이에 눌렀다
+        meetingRuns.delete(sid);
         job.end('블로그 초안을 다 썼어요');
         await working.delete().catch(() => {});
         // 그림은 오래 걸리므로 초안을 먼저 보여 주고 뒤에서 그린다.
         if (drawing) autoDraw(sent, id).catch((err) => console.error(`[${NAME}] 그림 넣기 실패:`, err.message));
     } catch (err) {
+        if (run.dropped) return;
         job.end('블로그 초안을 쓰지 못했어요');
         console.error(`[${NAME}] 초안 작성 실패:`, err.message);
         await working.edit(`⚠️ 블로그 글을 만들지 못했어요: ${err.message}`.slice(0, 1900)).catch(() => {});
+    } finally {
+        meetingRuns.delete(sid);
     }
 }
 
@@ -757,6 +794,7 @@ function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
                 saveStore(SUGGEST_FILE, id, { ...suggestion, used: true }); // 같은 후보를 또 내지 않게 남겨 둔다
                 if (action === 'resuggest') {
                     await interaction.update({ content: '🔁 새 후보를 고르는 중이에요.', components: suggestionRows(id, suggestion.topics.length, true) });
+                    if (await dropMeetingDraft(interaction.channel, id)) await interaction.channel.send('🛑 회의에서 고른 글은 그만 쓸게요.');
                     await sendSuggestions(interaction.channel, { requester: interaction.user.id, focus: suggestion.focus, live: suggestion.live });
                     return;
                 }
@@ -844,7 +882,7 @@ function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
         const result = await holdMeeting(channel, { requester, clients: { jarvis: jarvisClient, friday: helperClient || client, edith: client } });
         if (!result) return;
         const { topic, category, related, reason, angle } = result.topic;
-        await createDraft(result.channel, { topic, category, related, reason: `${category} · ${reason}`, angle, requester });
+        await createDraft(result.channel, { topic, category, related, reason: `${category} · ${reason}`, angle, requester, sid: result.sid, run: result.run });
     };
 
     // 뉴스를 1시간마다 모아 7일치를 쌓는다 (켜질 때도 한 번).
