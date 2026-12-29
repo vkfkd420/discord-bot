@@ -16,7 +16,7 @@
   canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
   .bubble { position: absolute; left: 0; top: 0; max-width: 210px; width: max-content; padding: 5px 9px; background: #fffdf4; color: #221f2e; border: 2px solid #221f2e; font-size: 12px; line-height: 1.4; word-break: keep-all; pointer-events: none; }
   .bubble[hidden] { display: none; }
-  .tag { position: absolute; left: 0; top: 0; padding: 0 5px; font-size: 11px; line-height: 16px; color: #fff; pointer-events: none; }
+  .tag { position: absolute; left: 0; top: 0; padding: 0 5px; font-size: 11px; line-height: 16px; color: #221f2e; pointer-events: none; }
   aside { display: grid; gap: 16px; }
   .bot { display: grid; grid-template-columns: 10px 1fr; gap: 0 10px; padding: 7px 0; border-bottom: 1px solid #3b364d; }
   .bot i { grid-row: 1 / 3; }
@@ -86,30 +86,33 @@ function findPath(fx, fy, tx, ty) {
   return [[tx, ty]];
 }
 
-// ── 캐릭터 ──
-const HEAD = {
-  down: ['...HHHHHH...', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHSSSSSSHH.', '.HSSSSSSSSH.', '.HSESSSSESH.', '.HSESSSSESH.', '..SSSSSSSS..', '...SSSSSS...'],
-  up: ['...HHHHHH...', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '..HHHHHHHH..', '...SSSSSS...'],
-  right: ['...HHHHHH...', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHHHSSSSS..', '.HHHSSSSSS..', '.HHHSSSESS..', '.HHSSSSESS..', '..HSSSSSS...', '...SSSSS....'],
-};
-const ROBOT = {
-  down: ['.....VV.....', '.....HH.....', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HKKKKKKKKH.', '.HKVVKKVVKH.', '.HKVVKKVVKH.', '.HKKKKKKKKH.', '..HHHHHHHH..'],
-  up: ['.....VV.....', '.....HH.....', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '.HHHKKKKHHH.', '.HHHHHHHHHH.', '.HHHKKKKHHH.', '..HHHHHHHH..'],
-  right: ['.....VV.....', '.....HH.....', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHHHKKKKKK.', '.HHHHKKVVKK.', '.HHHHKKVVKK.', '.HHHHKKKKKK.', '..HHHHHHHH..'],
-};
-const BODY = {
-  down: ['..BBBWWBBB..', '.BBBBTTBBBB.', '.BBBBTTBBBB.', '.SBBBBBBBBS.', '..BBBBBBBB..'],
-  up: ['..BBBBBBBB..', '.BBBBBBBBBB.', '.BBBBBBBBBB.', '.SBBBBBBBBS.', '..BBBBBBBB..'],
-  right: ['...BBBBBW...', '...BBDDBB...', '...BBDDBB...', '...BBSSBB...', '...BBBBBB...'],
+// ── 캐릭터: 디스코드 아이콘 모양 (자비스 하늘색 로봇, 프라이데이 분홍 토끼, 이디스 노란 곰) ──
+// C 몸, D 몸 그늘, W 얼굴, E 눈(깜빡이면 아랫줄만 남음), N 남색 선, K 볼터치, M 입, V 안테나 불빛, I 귀 안쪽, S 목도리
+const ART = {
+  jarvis: {
+    down: ['.......NN.....', '......NVVN....', '.......NN.....', '......NN......', '....CCCCCC....', '..CCCCCCCCCC..', '.CCWWWWWWWWCC.', '.CWWEWWWWEWWC.', '.CWWEWWWWEWWC.', '.CWWWWWWWWWWC.', '.CWWWNWWNWWWC.', '.CCWWWNNWWWCC.', 'CCCCCCCCCCCCCC', 'CCCCCCCCCCCCCC', '.CCCCCCCCCCCC.', '..DCCCCCCCCD..'],
+    up: ['.......NN.....', '......NVVN....', '.......NN.....', '......NN......', '....CCCCCC....', '..CCCCCCCCCC..', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', 'CCDCCCCCCCCDCC', 'CCDCCCCCCCCDCC', '.CCCCCCCCCCCC.', '..DCCCCCCCCD..'],
+    right: ['.......NN.....', '......NVVN....', '.......NN.....', '......NN......', '....CCCCCC....', '..CCCCCCCCCC..', '.CCCCCWWWWWCC.', '.CCCCWWEWWEWC.', '.CCCCWWEWWEWC.', '.CCCCWWWWWWWC.', '.CCCCWWNWWNWC.', '.CCCCCWWNNWCC.', '.CCCCCCCCCCCC.', '.CCCCDCCDCCCC.', '.CCCCDDDDCCCC.', '..DCCCCCCCCD..'],
+  },
+  friday: {
+    down: ['..CCC....CCC..', '..CIC....CIC..', '..CIC....CIC..', '..CIIC..CIIC..', '..CCCCCCCCCC..', '.CCCCCCCCCCCC.', '.CCWWWWWWWWCC.', '.CWWEWWWWEWWC.', '.CWWEWWWWEWWC.', '.CKKWWWWWWKKC.', '.CWWWNMMNWWWC.', '.CCWWWMMWWWCC.', '..CCCCCCCCCC..', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '..DCCCCCCCCD..'],
+    up: ['..CCC....CCC..', '..CCC....CCC..', '..CCC....CCC..', '..CCCC..CCCC..', '..CCCCCCCCCC..', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '..DCCCCCCCCD..', '.CCCCCWWCCCCC.', '.CCCCWWWWCCCC.', '..DCCCWWCCCD..'],
+    right: ['...CCC..CCC...', '...CCC..CIC...', '...CCC..CIC...', '...CCCC.CIIC..', '..CCCCCCCCCC..', '.CCCCCCCCCCCC.', '.CCCCCWWWWWCC.', '.CCCCWWEWWEWC.', '.CCCCWWEWWEWC.', '.CCCCKWWWWWKC.', '.CCCCWWNMNWWC.', '.CCCCCWWMWWCC.', '..CCCCCCCCCC..', 'WWCCCDCCDCCCC.', 'WWCCCDDDDCCCC.', '..DCCCCCCCCD..'],
+  },
+  edith: {
+    down: ['..............', '.CCC......CCC.', 'CCICC....CCICC', 'CCIICCCCCCIICC', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCWWWWWWWWCC.', '.CWWNWWWWNWWC.', '.CWNWNWWNWNWC.', '.CKKWWWWWWKKC.', '.CWWWNMMNWWWC.', '.CCWWWMMWWWCC.', '.SSSSSSSSSSSS.', '.CSSSSSSSSSSS.', '.CCCCCCCCCSSS.', '..DCCCCCCCSS..'],
+    up: ['..............', '.CCC......CCC.', 'CCCCC....CCCCC', 'CCCCCCCCCCCCCC', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.SSSSSSSSSSSS.', '.SSSSSSSSSSSS.', '.CSSCCCCCCCCC.', '..SSCCDDCCCD..'],
+    right: ['..............', '..CCC.....CC..', '.CCCCC...CCIC.', '.CCCCCCCCCCIC.', '.CCCCCCCCCCCC.', '.CCCCCCCCCCCC.', '.CCCCCWWWWWCC.', '.CCCCWNWWWNWC.', '.CCCCNWNWNWNC.', '.CCCCKWWWWWKC.', '.CCCCWWNMNWWC.', '.CCCCCWWMWWCC.', '.SSSSSSSSSSSS.', '.SSSSSSSSSSSC.', 'SSCCCDDDDCCCC.', 'S.DCCCCCCCCD..'],
+  },
 };
 const LEGS = {
-  front: [['..LLLLLLLL..', '..LLL..LLL..', '..KKK..KKK..'], ['..LLLLLLLL..', '..KKK..LLL..', '.......KKK..'], ['..LLLLLLLL..', '..LLL..KKK..', '..KKK.......']],
-  side: [['...LLLLLL...', '....LLLL....', '....KKKKK...'], ['...LLLLLL...', '..LLL..LLL..', '..KK...KKK..'], ['...LLLLLL...', '....LLLL....', '....KKKKK...']],
+  front: [['...CCC..CCC...', '...CCC..CCC...'], ['...CCC..DDD...', '...CCC........'], ['...DDD..CCC...', '........CCC...']],
+  side: [['....CCCCCC....', '....CCCCCC....'], ['...CCC..CCC...', '..CCC....DDD..'], ['....CCCCC.....', '.....DDCC.....']],
 };
 const BOTS = {
-  jarvis: { name: '자비스', color: '#3f7fc4', desk: 'jarvisDesk', seat: 'meetJarvis', robot: true, pal: { H: '#c3cedb', V: '#5fe6ff', S: '#c3cedb', B: '#2f4f86', D: '#24406f', T: '#c23b4a', L: '#28304a' } },
-  friday: { name: '프라이데이', color: '#3c8f5f', desk: 'fridayDesk', seat: 'meetFriday', pal: { H: '#c8582c', S: '#f6cfa8', B: '#3c9a68', D: '#2d7a51', T: '#ffe9a8', L: '#4a4f66' } },
-  edith: { name: '이디스', color: '#8a55b5', desk: 'edithDesk', seat: 'meetEdith', pal: { H: '#3a2c4d', S: '#f3c7a5', B: '#9a62c4', D: '#7c4ba2', T: '#ffd84d', L: '#3a3550' } },
+  jarvis: { name: '자비스', color: '#7cc0fb', desk: 'jarvisDesk', seat: 'meetJarvis', pal: { C: '#6db5f7', D: '#4d97dd', V: '#8fd0ff' } },
+  friday: { name: '프라이데이', color: '#ff9db5', desk: 'fridayDesk', seat: 'meetFriday', pal: { C: '#ff95ad', D: '#e8738f', I: '#ffe1e8' } },
+  edith: { name: '이디스', color: '#ffd45e', desk: 'edithDesk', seat: 'meetEdith', pal: { C: '#fdcf4e', D: '#e0ab2c', I: '#fff0c4', S: '#8d6050' } },
 };
 Object.entries(BOTS).forEach(([id, b]) => {
   const [x, y, face] = SPOTS[b.desk];
@@ -123,9 +126,10 @@ Object.entries(BOTS).forEach(([id, b]) => {
   $('bots').append(row);
 });
 
+const FACE = { W: '#ffffff', N: '#1f2a52', E: '#1f2a52', K: '#ffb3bf', M: '#f0647c' };
 function sprite(rows, x, y, pal, flip) {
   rows.forEach((row, r) => [...row].forEach((ch, c) => {
-    if (ch !== '.') box(x + (flip ? 11 - c : c), y + r, 1, 1, pal[ch] || { K: '#1c1a28', E: '#1c1a28', W: '#ffffff' }[ch]);
+    if (ch !== '.') box(x + (flip ? 13 - c : c), y + r, 1, 1, pal[ch] || FACE[ch]);
   }));
 }
 function drawBot(b) {
@@ -133,30 +137,26 @@ function drawBot(b) {
   const sit = b.anim === 'sofa' || b.anim === 'sleep';
   const frame = moving ? [1, 0, 2, 0][Math.floor(b.step / 5) % 4] : 0;
   const bob = frame ? 1 : 0;
-  const x = Math.round(b.x) - 6, y = Math.round(b.y) - 17 - bob + (sit ? -3 : 0);
-  if (!sit) box(x + 1, Math.round(b.y) - 1, 10, 2, 'rgba(20,15,30,.25)');
-  sprite(LEGS[dir === 'right' ? 'side' : 'front'][frame], x, y + 14, b.pal, flip);
-  sprite(BODY[dir], x, y + 9, b.pal, flip);
-  sprite((b.robot ? ROBOT : HEAD)[dir], x, y, b.pal, flip);
-  const eyesShut = b.anim === 'sleep' || (!b.robot && Math.floor(clock / 160 + b.x) % 23 === 0);
-  if (b.id === 'edith') {
-    box(x + 4, y - 3, 4, 3, b.pal.H);                                     // 올림머리
-    if (dir === 'down') { box(x + 2, y + 5, 3, 1, '#ffd84d'); box(x + 7, y + 5, 3, 1, '#ffd84d'); box(x + 5, y + 5, 2, 1, '#ffd84d'); } // 안경
-    if (dir === 'right') box(flip ? x + 2 : x + 6, y + 5, 4, 1, '#ffd84d');
+  const x = Math.round(b.x) - 7, y = Math.round(b.y) - 18 - bob + (sit ? -3 : 0);
+  if (!sit) box(x + 2, Math.round(b.y) - 1, 10, 2, 'rgba(20,15,30,.25)');
+  sprite(LEGS[dir === 'right' ? 'side' : 'front'][frame], x, y + 16, b.pal, flip);
+  sprite(ART[b.id][dir], x, y, b.pal, flip);
+  const eyesShut = b.anim === 'sleep' || Math.floor(clock / 160 + b.x) % 23 === 0;
+  if (eyesShut && b.id !== 'edith' && dir !== 'up') for (const c of dir === 'down' ? [4, 9] : [7, 10]) box(x + (flip ? 13 - c : c), y + 7, 1, 1, '#ffffff'); // 이디스는 늘 웃는 눈이다
+  if (b.id === 'jarvis' && dir === 'down' && !moving && b.anim === 'idle' && b.text) { // 말할 때 손을 든다
+    const k = Math.floor(clock / 250) % 2;
+    box(x - 1, y + 8 - k, 2, 5, b.pal.C); box(x - 3, y + 6 - k, 1, 1, '#1f2a52'); box(x - 1, y + 5 - k, 1, 1, '#1f2a52');
   }
-  if (b.id === 'friday') {                                                // 묶은 머리
-    if (dir === 'up') box(x + 4, y + 7, 4, 6, '#a84520');
-    if (dir === 'right') box(flip ? x + 11 : x - 1, y + 4, 2, 6, '#a84520');
+  if (b.anim === 'type') { const k = Math.floor(clock / 110) % 2; box(x - 1, y + 12 - k, 2, 3, b.pal.C); box(x + 13, y + 11 + k, 2, 3, b.pal.C); }
+  if (b.anim === 'paint') { const k = Math.floor(clock / 220) % 3; box(x + 12, y + 9 - k, 2, 5, b.pal.C); box(x + 13, y + 5 - k, 1, 5, '#8a5a34'); box(x + 13, y + 4 - k, 1, 1, '#ff6b6b'); }
+  if (b.anim === 'read') { box(x - 2, y + 12, 18, 5, '#eee7d5'); for (let i = 0; i < 2; i++) box(x, y + 13 + i * 2, 14, 1, '#9b9484'); sprite(ART[b.id].up.slice(8, 15), x, y + 8, b.pal); }
+  const resting = dir === 'down' && !moving && !b.job && !b.scene && !b.carry && b.anim !== 'sleep';
+  if (b.anim === 'coffee' || (resting && b.id === 'edith')) {                 // 커피잔
+    if (dir === 'down') { box(x + 5, y + 13, 4, 4, '#ffffff'); box(x + 9, y + 14, 1, 2, '#ffffff'); box(x + 6, y + 13, 2, 1, '#5a3a30'); box(x + 4, y + 14, 1, 2, b.pal.D); if (Math.floor(clock / 300) % 2) box(x + 10, y + 11, 1, 1, '#fff6e0'); }
+  } else if (resting && b.id === 'friday') {                                 // 노트북
+    box(x + 3, y + 12, 8, 4, '#a4aec8'); box(x + 3, y + 15, 8, 1, '#7f8aa8'); box(x + 6, y + 13, 2, 1, '#ffffff'); box(x + 2, y + 13, 1, 2, b.pal.D); box(x + 11, y + 13, 1, 2, b.pal.D);
   }
-  if (eyesShut && dir === 'down') {
-    if (b.robot) { box(x + 3, y + 5, 2, 1, '#1c1a28'); box(x + 7, y + 5, 2, 1, '#1c1a28'); }
-    else { box(x + 3, y + 5, 1, 1, b.pal.S); box(x + 8, y + 5, 1, 1, b.pal.S); }
-  }
-  if (b.anim === 'type') { const k = Math.floor(clock / 110) % 2; box(x, y + 9 - k, 2, 3, b.pal.B); box(x + 10, y + 8 + k, 2, 3, b.pal.B); }
-  if (b.anim === 'paint') { const k = Math.floor(clock / 220) % 3; box(x + 10, y + 6 - k, 2, 5, b.pal.B); box(x + 11, y + 3 - k, 1, 4, '#8a5a34'); box(x + 11, y + 2 - k, 1, 1, '#ff6b6b'); }
-  if (b.anim === 'read') { box(x - 1, y + 10, 14, 6, '#eee7d5'); for (let i = 0; i < 3; i++) box(x + 1, y + 11 + i * 2, 10, 1, '#9b9484'); }
-  if (b.anim === 'coffee') { box(x + 9, y + 10, 3, 3, '#ffffff'); if (Math.floor(clock / 300) % 2) box(x + 10, y + 7, 1, 2, 'rgba(255,255,255,.7)'); }
-  if (b.carry) { const px = dir === 'right' ? (flip ? x - 2 : x + 8) : x + 3; if (dir !== 'up') { box(px, y + 10, 6, 7, '#fffdf4'); box(px + 1, y + 12, 4, 1, '#a59f90'); box(px + 1, y + 14, 3, 1, '#a59f90'); } }
+  if (b.carry && dir !== 'up') { const px = dir === 'right' ? (flip ? x - 2 : x + 10) : x + 4; box(px, y + 11, 6, 7, '#fffdf4'); box(px + 1, y + 13, 4, 1, '#a59f90'); box(px + 1, y + 15, 3, 1, '#a59f90'); }
 }
 
 // ── 사무실 ──
@@ -235,7 +235,7 @@ function walk(b, spot, status) {
 }
 function addLog({ at, bot, text }) {
   const b = BOTS[bot], li = document.createElement('li'), t = document.createElement('time'), n = document.createElement('b');
-  t.textContent = new Date(at).toTimeString().slice(0, 5); n.textContent = `${b.name} `; n.style.color = b.robot ? '#7fb8f0' : b.id === 'friday' ? '#7fd3a2' : '#cf9ff0';
+  t.textContent = new Date(at).toTimeString().slice(0, 5); n.textContent = `${b.name} `; n.style.color = b.color;
   li.append(t, n, text); $('log').prepend(li);
   while ($('log').children.length > 30) $('log').lastChild.remove();
 }
