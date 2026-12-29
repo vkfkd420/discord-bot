@@ -33,6 +33,7 @@ const BUTTON_PREFIX = 'blog:';
 const DRAFTS_FILE = path.join(__dirname, 'data', 'blog-drafts.json');
 const DAILY_CRON = process.env.BLOG_CRON || '0 19 * * *';
 
+let meetingTask = null; // 회의 예약 (전광판에 다음 회의 시간을 보여 줄 때도 쓴다)
 const MEETING_CRON = process.env.BLOG_MEETING_CRON || '30 9,13 * * 1-5';
 
 const SUGGEST_FILE = path.join(__dirname, 'data', 'blog-suggestions.json');
@@ -512,7 +513,8 @@ async function createDraft(channel, { topic, category = '경제', related = null
 }
 
 // [초안 열기] 주소를 이 컴퓨터(127.0.0.1)에서만 열어 준다. /blog/{초안 ID} → 저장해 둔 최신 초안 HTML.
-// /office → 봇들이 일하는 모습을 보여 주는 사무실 화면, /office/state → 그 화면이 읽는 지금 상태.
+// /office → 봇들이 일하는 모습을 보여 주는 사무실 화면(픽셀), /office/3d → 같은 화면의 3D 버전.
+// /office/state → 두 화면이 읽는 지금 상태, /office/board → 3D 전광판에 보여 줄 블로그 숫자.
 function startPreviewServer() {
     const server = http.createServer((req, res) => {
         const url = req.url.split('?')[0];
@@ -521,8 +523,20 @@ function startPreviewServer() {
             res.end(JSON.stringify(office.snapshot()));
             return;
         }
+        if (url === '/office/board') {
+            let board = null;
+            try {
+                board = { ...growth.boardData(), next: meetingTask?.getNextRun() ?? null };
+            } catch (err) {
+                console.error(`[${NAME}] 전광판 숫자를 읽지 못함:`, err.message);
+            }
+            res.writeHead(board ? 200 : 500, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify(board));
+            return;
+        }
         const m = /^\/blog\/([a-z0-9]{6,12})$/.exec(url);
-        const file = url === '/office' ? path.join(__dirname, 'office', 'office.html') : m && path.join(PREVIEW_DIR, `${m[1]}.html`);
+        const page = { '/office': 'office.html', '/office/3d': 'office3d.html' }[url];
+        const file = page ? path.join(__dirname, 'office', page) : m && path.join(PREVIEW_DIR, `${m[1]}.html`);
         if (!file || !fs.existsSync(file)) {
             res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
             res.end('초안을 찾지 못했어요. 오래됐거나 아직 만들어지는 중이에요.');
@@ -749,7 +763,7 @@ function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
 
     // 평일 운영 회의 (BLOG_CHANNEL_ID가 있을 때만)
     if (process.env.BLOG_CHANNEL_ID) {
-        cron.schedule(MEETING_CRON, async () => {
+        meetingTask = cron.schedule(MEETING_CRON, async () => {
             const channel = await client.channels.fetch(process.env.BLOG_CHANNEL_ID).catch(() => null);
             if (!channel) {
                 console.error(`[${NAME}] BLOG_CHANNEL_ID 채널을 찾지 못해 오늘 회의를 건너뜁니다.`);

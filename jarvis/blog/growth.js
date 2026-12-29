@@ -209,4 +209,22 @@ async function readReport(images) {
     return text;
 }
 
-module.exports = { sampleVisitors, dailyVisitors, gainAfter, runMeeting, readReport, setGoal, load };
+// 3D 사무실 전광판(office3d.html)에 보여 줄 숫자.
+// keywords: 최근 회의에서 정한 주제마다 가장 많이 찾는 검색어 하나 (검색량을 못 본 회의는 뺀다)
+function boardData() {
+    const { goal, samples, meetings } = load();
+    const keywords = meetings.slice().reverse().flatMap((m) => {
+        const found = String(m.search || '').split(' / ').map((s) => /^(\S+) 월 ([\d,]+)회(?: \(|$)/.exec(s)).filter(Boolean)
+            .map(([, word, n]) => ({ word, monthly: Number(n.replace(/,/g, '')) }));
+        return found.sort((a, b) => b.monthly - a.monthly).slice(0, 1);
+    });
+    return {
+        goal: goal?.daily ?? null,
+        total: samples.at(-1)?.total ?? null,
+        today: day(Date.now()),
+        days: dailyVisitors(samples).slice(-7),
+        keywords: keywords.filter((k, i) => keywords.findIndex((o) => o.word === k.word) === i).slice(0, 3),
+    };
+}
+
+module.exports = { boardData, sampleVisitors, dailyVisitors, gainAfter, runMeeting, readReport, setGoal, load };

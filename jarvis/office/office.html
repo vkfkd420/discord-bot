@@ -11,6 +11,7 @@
   header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 14px; }
   h1 { font-size: 22px; margin: 0; color: #ffd84d; }
   header span { color: #a9a1bd; }
+  header a { margin-left: auto; padding: 3px 10px; background: #3b364d; color: #ffd84d; text-decoration: none; }
   main { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 18px; align-items: start; }
   #stage { position: relative; overflow: hidden; border: 4px solid #0f0d17; margin: 0 auto; }
   canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
@@ -29,7 +30,7 @@
 </style>
 </head>
 <body>
-<header><h1>민사이공 사무실</h1><span id="conn">연결하는 중…</span></header>
+<header><h1>민사이공 사무실</h1><span id="conn">연결하는 중…</span><a href="/office/3d">3D로 보기</a></header>
 <main>
   <section>
     <div id="stage"><canvas id="c" width="320" height="192"></canvas></div>
