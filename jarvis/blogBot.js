@@ -25,6 +25,7 @@ const { uploadImages, checkImageHost } = require('./blog/imageHost');
 const { drawIllustration, checkCodex } = require('./blog/codexImage');
 const growth = require('./blog/growth');
 const { reviewPost } = require('./blog/review');
+const keywords = require('./blog/keywords');
 const office = require('./office/status');
 
 const NAME = '이디스';
@@ -268,6 +269,7 @@ async function holdMeeting(channel, { requester, clients }) {
             .setTitle(`📌 오늘의 결정: ${pick + 1}번 ${topics[pick].topic}`.slice(0, 250))
             .setDescription([
                 `**글 방향** ${topics[pick].angle}`,
+                topics[pick].search && `**검색량** ${topics[pick].search}`,
                 `**예상** ${hypothesis || '(없음)'}`,
                 topics.length > 1 && `\n**다른 후보**\n${topics.map((t, i) => i !== pick && `${i + 1}. ${t.topic} — ${t.angle}`).filter(Boolean).join('\n')}`,
             ].filter(Boolean).join('\n').slice(0, 4000))
@@ -553,6 +555,11 @@ function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
         checkCodex()
             .then(() => console.log(`[${NAME}] 그림 그리기(Codex) 로그인 확인`))
             .catch((err) => console.error(`[${NAME}] 그림 그리기(Codex)를 쓸 수 없음:`, err.message));
+        if (keywords.enabled()) {
+            keywords.searchVolumes(['블로그'])
+                .then(() => console.log(`[${NAME}] 검색량(네이버 검색광고) 연결 확인`))
+                .catch((err) => console.error(`[${NAME}] 검색량을 볼 수 없음:`, err.message));
+        }
         // 그리는 도중에 꺼졌던 초안은 이어서 그린다.
         for (const [id, d] of Object.entries(loadDrafts()).filter(([, d]) => d.drawing && d.messageId)) {
             client.channels.fetch(d.channelId)

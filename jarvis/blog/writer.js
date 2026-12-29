@@ -62,7 +62,7 @@ ${focus
 - "이미 보여 준 후보"와 같은 이야기는 표현만 바꿔 다시 내지 말고, 다른 이야기를 고릅니다.
 - 인기순(가장 핫한 것부터)으로 정렬합니다.
 
-JSON만 출력합니다: {"topics": [{"topic": "주제 (20자 이내)", "category": "분야", "reason": "왜 지금 핫한지 한 문장 (30자 이내)", "newsIds": [관련 기사 번호들, 최대 ${MAX_RELATED}개]}]}`;
+JSON만 출력합니다: {"topics": [{"topic": "주제 (20자 이내)", "category": "분야", "reason": "왜 지금 핫한지 한 문장 (30자 이내)", "keywords": ["이 주제가 궁금한 사람이 네이버 검색창에 칠 짧은 말 2개 (각 1~3단어)"], "newsIds": [관련 기사 번호들, 최대 ${MAX_RELATED}개]}]}`;
 
 // focus와 관련된 최근 7일 기사: 그 분야 기사 + 제목에 그 말이 든 기사 + 뉴스 검색 결과
 async function focusNews(focus) {
@@ -101,6 +101,7 @@ async function suggestTopics({ focus = null, shown = [], live = false, guide = '
             topic: String(t.topic).trim(),
             category: CATEGORIES.includes(t.category) ? t.category : '경제',
             reason: String(t.reason || '').trim(),
+            keywords: (Array.isArray(t.keywords) ? t.keywords : []).map((k) => String(k).trim()).filter(Boolean).slice(0, 2),
             related: (Array.isArray(t.newsIds) ? t.newsIds : []).map((id) => news[Number(id) - 1]).filter(Boolean).slice(0, MAX_RELATED),
         }));
     if (!topics.length) throw new Error('AI가 주제 후보를 고르지 못했어요.');
