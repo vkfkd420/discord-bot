@@ -60,24 +60,32 @@ function dailyVisitors(samples) {
     });
 }
 
-// 글을 올린 뒤 24시간 동안 블로그 전체 방문자가 얼마나 늘었는지. 기록이 부족하면 null.
-function gainAfter(samples, at) {
+// 글을 올린 뒤 days일 동안 블로그 전체 방문자가 얼마나 늘었는지. 기록이 부족하면 null.
+function gainAfter(samples, at, days = 1) {
+    const end = Date.parse(at) + days * 24 * HOUR;
     const start = Date.parse(at);
     const from = samples.filter((s) => Date.parse(s.at) <= start).pop();
-    const to = samples.find((s) => Date.parse(s.at) >= start + 24 * HOUR);
-    if (!from || !to || start - Date.parse(from.at) > 3 * HOUR || Date.parse(to.at) - start > 27 * HOUR) return null;
+    const to = samples.find((s) => Date.parse(s.at) >= end);
+    if (!from || !to || start - Date.parse(from.at) > 3 * HOUR || Date.parse(to.at) - end > 3 * HOUR) return null;
     return to.total - from.total;
 }
 
+// 최근 글의 공감·댓글 수. Map(글 번호 → { sympathyCnt, commentCnt, … }). 못 읽으면 빈 Map.
+async function reactions(blogId) {
+    try {
+        return new Map((await naver(blogId, '/post-list?categoryNo=0&itemCount=24&page=1')).items.map((p) => [String(p.logNo), p]));
+    } catch (err) {
+        console.error('[블로그] 공감·댓글 수를 읽지 못함:', err.message);
+        return new Map();
+    }
+}
+
+const VERDICT = { hit: '맞음', miss: '틀림', unknown: '아직 모름' };
+
 // 회의에서 볼 자료 (글자로 정리)
 async function buildBrief(blogId) {
-    const { goal, samples, reports, meetings } = load();
-    const reactions = new Map();
-    try {
-        for (const p of (await naver(blogId, '/post-list?categoryNo=0&itemCount=24&page=1')).items) reactions.set(String(p.logNo), p);
-    } catch (err) {
-        console.error('[블로그 회의] 공감·댓글 수를 읽지 못함:', err.message);
-    }
+    const { goal, samples, reports, meetings, scores = {}, lesson } = load();
+    const reacted = await reactions(blogId);
     const posts = loadHistory().filter((p) => p.link);
     const daily = dailyVisitors(samples);
     const today = day(Date.now());
@@ -87,11 +95,11 @@ async function buildBrief(blogId) {
         `누적 방문자: ${samples.at(-1)?.total ?? '모름'}명`,
         `날짜별 방문자: ${daily.length ? daily.slice(-14).map((d) => `${d.date.slice(5)} ${d.count}명${d.date === today ? '(오늘 아직 진행 중)' : ''}`).join(', ') : '아직 기록이 쌓이지 않아 모름'}`,
         '',
-        '최근 올린 글 (24시간 증가 = 올린 뒤 24시간 동안 블로그 전체 방문자가 늘어난 수. 그 글만의 조회수는 아님):',
+        '최근 올린 글 (N시간 증가 = 올린 뒤 N시간 동안 블로그 전체 방문자가 늘어난 수. 그 글만의 조회수는 아님):',
         ...posts.slice(-15).map((p) => {
-            const r = reactions.get(p.link.split('/').pop());
-            const gain = gainAfter(samples, p.at);
-            return `- ${when(p.at)} "${p.title}"${p.style ? ` [${p.style}]` : ''}${r ? ` 공감 ${r.sympathyCnt}, 댓글 ${r.commentCnt}` : ''}${gain === null ? '' : `, 24시간 증가 ${gain}명`}`;
+            const r = reacted.get(p.link.split('/').pop());
+            const gains = [1, 3, 7].map((d) => [d, gainAfter(samples, p.at, d)]).filter(([, n]) => n !== null).map(([d, n]) => `, ${d * 24}시간 증가 ${n}명`).join('');
+            return `- ${when(p.at)} "${p.title}"${p.style ? ` [${p.style}]` : ''}${r ? ` 공감 ${r.sympathyCnt}, 댓글 ${r.commentCnt}` : ''}${gains}`;
         }),
         '',
         '사용자가 보내 준 통계 화면:',
@@ -100,8 +108,9 @@ async function buildBrief(blogId) {
         '지난 회의 결정:',
         ...(meetings.length ? meetings.slice(-5).map((m) => {
             const post = posts.find((p) => Date.parse(p.at) > Date.parse(m.at) && Math.max(similarity(p.topic, m.topic), similarity(p.title, m.topic)) >= 0.35);
-            return `- ${when(m.at)} "${m.topic}"${m.search ? ` / 당시 검색량: ${m.search}` : ''} / 예상: ${m.hypothesis} / ${post ? '실제로 올림' : '올리지 않음'}`;
+            return `- ${when(m.at)} "${m.topic}"${m.search ? ` / 당시 검색량: ${m.search}` : ''} / 예상: ${m.hypothesis} / ${post ? '실제로 올림' : '올리지 않음'}${scores[post?.link]?.verdict ? ` / 채점: ${VERDICT[scores[post.link].verdict]} (${scores[post.link].reason})` : ''}`;
         }) : ['(첫 회의)']),
+        ...(lesson ? ['', `성적표에서 배운 점: ${lesson}`] : []),
     ];
     return lines.join('\n');
 }
@@ -227,4 +236,4 @@ function boardData() {
     };
 }
 
-module.exports = { boardData, sampleVisitors, dailyVisitors, gainAfter, runMeeting, readReport, setGoal, load };
+module.exports = { boardData, sampleVisitors, dailyVisitors, gainAfter, runMeeting, readReport, setGoal, load, update, reactions };

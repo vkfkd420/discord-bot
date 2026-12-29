@@ -6,6 +6,7 @@
 // - 자비스가 넘긴 요청도 받는다 (형식은 helper.js의 parseHandoff와 같음)
 // - 평일 BLOG_MEETING_CRON(기본 09:30·13:30)에 봇 셋이 방문자 수를 보고 쓸 글을 정하는 운영 회의를 열고, 끝나면 바로 초안을 쓴다
 //   ("@이디스 회의하자"로도 열림). 오늘 쓴 초안이 아직 안 올라갔으면 정해진 회의는 쉰다
+// - 평일 09:10에 올린 지 1·3·7일이 된 글의 성적표를 올리고, 회의 때 세운 예상을 채점한다 ("@이디스 성적표"로 언제든 볼 수 있음)
 // - 초안 카드에 HTML과 사진을 첨부한다. 네이버에 올라오면 RSS로 알아서 확인해 기록하고([올렸어요] 버튼도 가능), 다음 주제와 겹치지 않게 한다.
 const fs = require('fs');
 const http = require('http');
@@ -24,6 +25,7 @@ const { postToHtml } = require('./blog/render');
 const { uploadImages, checkImageHost } = require('./blog/imageHost');
 const { drawIllustration, checkCodex } = require('./blog/codexImage');
 const growth = require('./blog/growth');
+const score = require('./blog/score');
 const { reviewPost } = require('./blog/review');
 const keywords = require('./blog/keywords');
 const office = require('./office/status');
@@ -34,6 +36,7 @@ const DRAFTS_FILE = path.join(__dirname, 'data', 'blog-drafts.json');
 const DAILY_CRON = process.env.BLOG_CRON || '0 19 * * *';
 
 let meetingTask = null; // 회의 예약 (전광판에 다음 회의 시간을 보여 줄 때도 쓴다)
+const SCORE_CRON = '10 9 * * 1-5'; // 글 성적표 (아침 회의 전에 올려서 회의에서 참고한다)
 const MEETING_CRON = process.env.BLOG_MEETING_CRON || '30 9,13 * * 1-5';
 
 const SUGGEST_FILE = path.join(__dirname, 'data', 'blog-suggestions.json');
@@ -286,6 +289,41 @@ async function holdMeeting(channel, { requester, clients }) {
         clearInterval(typing);
         for (const job of Object.values(jobs)) job.end();
         meetingNow = false;
+    }
+}
+
+const isScoreRequest = (text) => /^(블로그\s*)?(글\s*)?성적표?\s*(좀\s*)?(보여\s*줘|알려\s*줘|확인(해\s*줘)?|줘)?[.!?~]*$/.test(String(text || '').trim());
+
+function scoreEmbed(posts, lesson = '') {
+    return new EmbedBuilder()
+        .setColor(0xff97ae)
+        .setTitle('📊 글 성적표')
+        .setDescription(lesson ? `**배운 점** ${lesson}` : null)
+        .addFields(posts.slice(0, 5).map((p) => score.describe(p)))
+        .setFooter({ text: '방문자는 글을 올린 뒤 블로그 전체에서 늘어난 수예요 (글 하나의 조회수가 아니에요)' });
+}
+
+// 1·3·7일이 된 글을 채점해 오늘 스레드에 올린다. 올리는 봇은 프라이데이, 글을 못 쓰면 이디스가 대신 올린다.
+async function postScores(channel, friday) {
+    await growth.sampleVisitors(process.env.NAVER_BLOG_ID).catch((err) => console.error(`[${NAME}] 방문자 수 기록 실패:`, err.message));
+    const job = office.startJob('friday', 'desk', '글 성적표 만드는 중…');
+    try {
+        const report = await score.makeReport(process.env.NAVER_BLOG_ID);
+        if (!report) return;
+        const target = await threadFor(channel);
+        // 오래된 글부터 5개씩 나눠 담는다
+        for (let i = 0; i < report.due.length; i += 5) {
+            const payload = { embeds: [scoreEmbed(report.due.slice(i, i + 5), i ? '' : report.lesson)] };
+            try {
+                await (await friday.channels.fetch(target.id)).send(payload);
+            } catch (err) {
+                console.error(`[${NAME}] 프라이데이가 성적표를 올리지 못함:`, err.message);
+                await target.send(payload);
+            }
+        }
+        job.end(`글 ${report.due.length}개의 성적표를 만들었어요`);
+    } finally {
+        job.end();
     }
 }
 
@@ -620,6 +658,11 @@ function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
             await message.reply(`🎯 목표를 바꿨어요: ${goal.until}까지 하루 방문자 ${goal.daily.toLocaleString()}명`);
             return;
         }
+        if (isScoreRequest(text)) {
+            const posts = score.recent();
+            await message.reply(posts.length ? { embeds: [scoreEmbed(posts)] } : '아직 성적을 볼 글이 없어요. 방문자 기록을 시작한 뒤에 올린 글부터 나와요.');
+            return;
+        }
         // 주제를 주면 바로 쓰고, 없거나 "추천/핫한 주제"면 후보를 보여 준다.
         // 다른 채널(일반 채널, 자비스가 넘긴 요청 등)에서 부르면 블로그 채널(BLOG_CHANNEL_ID)에 올리고 거기로 안내한다.
         const topic = parseTopic(text);
@@ -761,8 +804,18 @@ function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
         sample();
     }
 
-    // 평일 운영 회의 (BLOG_CHANNEL_ID가 있을 때만)
+    // 평일 글 성적표와 운영 회의 (BLOG_CHANNEL_ID가 있을 때만)
     if (process.env.BLOG_CHANNEL_ID) {
+        if (process.env.NAVER_BLOG_ID) {
+            cron.schedule(SCORE_CRON, async () => {
+                try {
+                    await checkBlog();
+                    await postScores(await client.channels.fetch(process.env.BLOG_CHANNEL_ID), helperClient || client);
+                } catch (err) {
+                    console.error(`[${NAME}] 글 성적표 실패:`, err.message);
+                }
+            }, { timezone: 'Asia/Seoul' });
+        }
         meetingTask = cron.schedule(MEETING_CRON, async () => {
             const channel = await client.channels.fetch(process.env.BLOG_CHANNEL_ID).catch(() => null);
             if (!channel) {
@@ -783,4 +836,4 @@ function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
     return client;
 }
 
-module.exports = { startBlogBot, holdMeeting, isMeetingRequest, parseTopic, parseFocus, wantsLive };
+module.exports = { postScores, isScoreRequest, startBlogBot, holdMeeting, isMeetingRequest, parseTopic, parseFocus, wantsLive };
