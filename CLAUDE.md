@@ -84,6 +84,8 @@ npm run project -- watch <이름> "C:/경로/logs/app.log"
 - `.env`, `devlog/.env` (비밀 키)
 - `jarvis/data/` (초안, 예약, 연결 목록, 보고서, 캐릭터 기준 그림), `stock-bot/src/data/` (관심종목)
 - `devlog/prisma/dev.db` (할 일, 업무일지)
+- `%USERPROFILE%\.claude\CLAUDE.md` (사용자의 개인 규칙: 답하는 언어, 커밋 형식 등)
+- `%USERPROFILE%\.claude\projects\<이 저장소 경로로 된 폴더>\memory\` (클로드가 쌓은 메모). 폴더 이름은 저장소 경로의 특수문자와 한글을 `-`로 바꾼 것이라, 새 컴퓨터에서 경로가 다르면 그 경로에 맞는 폴더에 넣는다. `.claude` 폴더를 통째로 옮기지는 않는다 (로그인 정보가 들어 있다).
 
 옮긴 뒤 연결 목록의 폴더 위치가 다르면 `remove` 하고 새 위치로 `add` 한다.
 
