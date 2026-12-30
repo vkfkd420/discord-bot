@@ -94,6 +94,8 @@ function buildArgs(context, viewFile) {
         args[args.indexOf('--tools') + 1] = 'WebSearch,WebFetch';
         args.push('--allowedTools', 'WebSearch,WebFetch');
     }
+    // 프로젝트 진단용: readDir 폴더 안의 파일 읽기만 허용한다 (폴더 밖은 CLI가 막는다)
+    if (context.readDir) args[args.indexOf('--tools') + 1] = 'Read,Grep,Glob';
     if (context.noTools) return args; // 글쓰기처럼 도구 없이 글만 받는 호출 (runClaudeText)
     args.push('--mcp-config', buildJarvisMcpConfig(context, viewFile));
     if (MCP_CONFIG) args.push(MCP_CONFIG);
@@ -129,11 +131,32 @@ function readViews(viewFile) {
         });
 }
 
+// 답하는 동안 도구가 연 프로젝트를 바로 알려 준다 (사무실 화면용). 돌려준 함수를 부르면 그만 본다.
+function watchProjects(viewFile, onProject) {
+    let seen = 0;
+    const timer = setInterval(() => {
+        let lines;
+        try {
+            lines = fs.readFileSync(viewFile, 'utf8').split('\n').slice(0, -1); // 쓰는 중인 마지막 줄은 다음에 본다
+        } catch {
+            return; // 아직 카드를 남긴 도구가 없다
+        }
+        for (const line of lines.slice(seen)) {
+            try {
+                const { type, data } = JSON.parse(line);
+                if (type === 'project') onProject(data);
+            } catch { /* 깨진 줄은 넘어간다 */ }
+        }
+        seen = lines.length;
+    }, 400);
+    return () => clearInterval(timer);
+}
+
 function runCli(prompt, context, viewFile) {
     fs.mkdirSync(WORK_DIR, { recursive: true });
 
     return new Promise((resolve, reject) => {
-        const child = spawn(resolveCliPath(), buildArgs(context, viewFile), { cwd: WORK_DIR, windowsHide: true });
+        const child = spawn(resolveCliPath(), buildArgs(context, viewFile), { cwd: context.readDir || WORK_DIR, windowsHide: true });
         let stdout = '';
         let stderr = '';
         const timer = setTimeout(() => {
@@ -180,17 +203,21 @@ function runCli(prompt, context, viewFile) {
 }
 
 // bot.js의 runAgent와 같은 모양: 최종 답변과 갱신된 대화 기록을 반환한다.
+// context.onProject({ id, name }): 답하는 동안 연결한 프로젝트의 보고서를 찾아보면 부른다.
 // afterReply: 답변을 보낸 뒤 도구 결과를 카드로 이어서 보낸다 (bot.js가 부른다).
 async function runCliAgent(userText, context = {}, history = []) {
     const viewFile = path.join(WORK_DIR, `views-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.jsonl`);
+    const stopWatching = context.onProject ? watchProjects(viewFile, context.onProject) : () => {};
     let reply;
     try {
         reply = await runCli(buildPrompt(history, userText), context, viewFile);
     } catch (err) {
         readViews(viewFile); // 실패해도 남은 파일은 지운다.
         throw err;
+    } finally {
+        stopWatching();
     }
-    const views = readViews(viewFile);
+    const views = readViews(viewFile).filter((v) => v.type !== 'project'); // 화면용 기록이라 카드가 없다
     const messages = [
         ...history,
         { role: 'user', content: userText },
@@ -203,9 +230,9 @@ async function runCliAgent(userText, context = {}, history = []) {
     };
 }
 
-// 도구 없이 글만 받는다 (블로그 글쓰기 등). 응답 문자열을 돌려준다. images: [{ mime, data(base64) }], webTools: 웹 검색·읽기 허용
-function runClaudeText(prompt, systemPrompt, { timeoutMs, images, webTools } = {}) {
-    return runCli(prompt, { systemPrompt, noTools: true, timeoutMs, images, webTools }, null);
+// 도구 없이 글만 받는다 (블로그 글쓰기 등). 응답 문자열을 돌려준다. images: [{ mime, data(base64) }], webTools: 웹 검색·읽기 허용, readDir: 그 폴더 안의 파일 읽기 허용
+function runClaudeText(prompt, systemPrompt, { timeoutMs, images, webTools, readDir } = {}) {
+    return runCli(prompt, { systemPrompt, noTools: true, timeoutMs, images, webTools, readDir }, null);
 }
 
 module.exports = { runCliAgent, runClaudeText, SYSTEM_PROMPT };

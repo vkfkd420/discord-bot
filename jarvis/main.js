@@ -16,6 +16,7 @@ const { startBlogBot, MEETING_CRON } = require('./blogBot');
 const morningBrief = require('./morningBrief');
 const contest = require('./trader/contest');
 const stockContest = require('./stocks/contest');
+const projects = require('./projects');
 const office = require('./office/status');
 
 // 자비스(Claude 구독 비서)를 실행한다 (주식봇 stock-bot/src/index.js와 별개).
@@ -63,7 +64,7 @@ async function jarvisAgent(text, context = {}, history) {
     const title = context.scheduled && /^\[예약 작업 "(.*?)" 자동 실행\]/.exec(text)?.[1];
     const job = office.startJob('jarvis', 'desk', title ? `예약 작업 하는 중: ${office.short(title, 25)}` : '답변 준비하는 중…');
     try {
-        const result = await runCliAgent(text, context, history);
+        const result = await runCliAgent(text, { ...context, onProject: (p) => job.open(p.id, `${office.short(p.name, 25)} 자료 찾아보는 중`) }, history);
         job.end(title ? `예약 작업 "${title}"을(를) 마쳤어요` : '질문에 답했어요');
         return result;
     } catch (err) {
@@ -107,6 +108,9 @@ async function main() {
     // 평일 아침 브리핑 (BRIEF_CHANNEL_ID가 있을 때만, morningBrief.js)
     Object.assign(briefClients, { jarvis: client, friday: helperClient, edith: blogClient });
     morningBrief.startMorningBrief({ clients: briefClients, userId: allowedUserIds[0], meetingCron: MEETING_CRON });
+
+    // 연결한 프로젝트 파악·진단 보고 (projects/, 연결은 npm run project). 프라이데이가 없으면 자비스가 올린다.
+    projects.startProjects({ client: helperClient || client, allowedUserIds });
 
     // 비트코인 가상 매매 대결 (trader/contest.js, 실제 돈은 쓰지 않음)
     contest.startContest(client);

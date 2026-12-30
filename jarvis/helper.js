@@ -78,7 +78,7 @@ function startHelperBot({ jarvisClient, allowedUserIds }) {
         try {
             const { reply, afterReply } = await runCliAgent(
                 text,
-                { userId: requester, channelId: message.channel.id, systemPrompt: HELPER_PROMPT, modules: MODULE_NAMES },
+                { userId: requester, channelId: message.channel.id, systemPrompt: HELPER_PROMPT, modules: MODULE_NAMES, onProject: (p) => job.open(p.id, `${office.short(p.name, 25)} 자료 찾아보는 중`) },
                 [],
             );
             job.end('맡은 일을 마쳤어요');

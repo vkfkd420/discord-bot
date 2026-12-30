@@ -15,7 +15,8 @@ async function bootstrap() {
   const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api', app, swaggerDocument);
 
-  await app.listen(3000);
+  // 로그인 확인이 없는 서버라 이 PC에서만 접속되게 한다.
+  await app.listen(3000, '127.0.0.1');
 }
 
 bootstrap();

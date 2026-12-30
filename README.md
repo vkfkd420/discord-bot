@@ -235,6 +235,7 @@ discord-bot/
 │   ├── scheduleStore.js          # 예약 작업 저장
 │   ├── helper.js                 # 보조봇 프라이데이
 │   ├── helper.config.js          # 프라이데이 이름·역할·모듈
+│   ├── projects/                 # 연결한 프로젝트 파악·진단·감시 (연결: npm run project -- add <폴더> 또는 사무실 1.5층, 자세히: CLAUDE.md)
 │   ├── modules/                  # stock · devlog · schedule · handoff
 │   └── data/                     # schedules.json (자동 생성, Git 제외)
 ├── scripts/

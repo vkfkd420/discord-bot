@@ -32,6 +32,7 @@ const { addStory } = require('./blog/story');
 const keywords = require('./blog/keywords');
 const office = require('./office/status');
 const library = require('./office/library');
+const officeProjects = require('./office/projects');
 
 const NAME = '이디스';
 const BUTTON_PREFIX = 'blog:';
@@ -386,7 +387,6 @@ async function sendSuggestions(channel, { requester, replyTo = null, focus = nul
 
 const USER_IMAGE_DIR = path.join(__dirname, 'data', 'blog-images');
 
-// 초안의 그림·사진을 다시 만든다. 사용자가 보낸 그림이 있으면 "🎨 그림 N" 자리에 넣는다.
 // 제목 이미지·포스터: 그린 그림에 글자를 얹는다. 다 그렸는데도 그림이 없으면 포스터를 글자만으로 만든다 (제목 이미지는 원래 글자만 있는 것이 들어 있다).
 function composeImage(img, user, drawing) {
     try {
@@ -400,15 +400,16 @@ function composeImage(img, user, drawing) {
     delete img.missing;
 }
 
+// 초안의 그림·사진을 다시 만든다. 사용자가 보낸 그림이 있으면 "🎨 그림 N" 자리에 넣는다.
 async function buildDraftImages(draft) {
     const images = await buildImages(draft.post);
     for (const img of images) {
         const user = draft.userImages?.[img.no];
-        if (!user) continue;
         if (img.compose) {
             composeImage(img, user, draft.drawing);
             continue;
         }
+        if (!user) continue;
         try {
             img.png = fs.readFileSync(path.join(USER_IMAGE_DIR, user.file));
             img.mime = user.mime;
@@ -636,6 +637,7 @@ async function createDraft(channel, { topic, category = '경제', related = null
 // [초안 열기] 주소를 이 컴퓨터(127.0.0.1)에서만 열어 준다. /blog/{초안 ID} → 저장해 둔 최신 초안 HTML.
 // /office, /office/3d → 봇들이 일하는 모습을 보여 주는 3D 사무실 화면.
 // /office/state → 사무실 화면이 읽는 지금 상태, /office/board → 3D 전광판에 보여 줄 블로그 숫자.
+// /office/projects → 사무실 1.5층과 목록에 보여 줄 연결한 프로젝트, /office/projects/plug → 플러그 꽂기·뽑기.
 // /office/library → 가상 투자 대결 기록을 보여 주는 자료실, /office/library/data → 자료실이 읽는 기록.
 function startPreviewServer() {
     const server = http.createServer((req, res) => {
@@ -654,6 +656,10 @@ function startPreviewServer() {
             }
             res.writeHead(board ? 200 : 500, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
             res.end(JSON.stringify(board));
+            return;
+        }
+        if (url.startsWith('/office/projects')) {
+            officeProjects.handle(req, res);
             return;
         }
         if (url === '/office/library/data') {

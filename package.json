@@ -7,6 +7,7 @@
     "dev": "node --watch stock-bot/src/index.js",
     "assistant": "node jarvis/main.js",
     "jarvis": "node jarvis/main.js",
+    "project": "node scripts/project.js",
     "devlog:install": "npm --prefix devlog install",
     "devlog:build": "npm --prefix devlog run build"
   },
