@@ -1,4 +1,4 @@
-// 초안 검수: 프라이데이가 웹에서 기사를 찾아 글 속 사실을 대조하고, 이디스가 지적받은 문장만 고친다.
+// 초안 검수: 자비스가 웹에서 기사를 찾아 글 속 사실을 대조하고, 이디스가 지적받은 문장만 고친다.
 // 글의 구조(블록·그림 자리)는 그대로 두고 글자만 바꾼다.
 const { runClaudeText } = require('../claudeCli');
 const { extractJson } = require('./writer');
@@ -48,7 +48,7 @@ function textFields(post) {
 const numbersIn = (text) => (String(text).match(/\d[\d,.]*/g) || []).map((n) => n.replace(/[,.]+$/, '').replace(/,/g, ''));
 const isUrl = (u) => /^https?:\/\/\S+$/.test(String(u || ''));
 
-const REVIEW_PROMPT = `당신은 네이버 블로그 "민사이공"의 사실 확인 담당 프라이데이입니다. 이디스가 쓴 초안을 올리기 전에 검수합니다. 이디스는 뉴스 제목과 짧은 요약만 보고 썼습니다.
+const REVIEW_PROMPT = `당신은 네이버 블로그 "민사이공"의 사실 확인 담당 자비스입니다. 이디스가 쓴 초안을 올리기 전에 검수합니다. 이디스는 뉴스 제목과 짧은 요약만 보고 썼습니다.
 
 하는 일:
 - 글에서 틀리면 문제가 되는 사실(숫자, 날짜, 이름, 직함, 기관, 제도 내용, 인용, 인과관계)을 중요한 것부터 고릅니다. 의견·일반 상식·말투는 보지 않습니다.
@@ -62,7 +62,7 @@ JSON만 출력합니다:
  "issues": [{"ids": [문장 번호], "level": "wrong(기사와 다름) | unsure(근거를 못 찾음)", "problem": "무엇이 문제인지 (60자 이내)", "fix": "올바른 내용 (모르면 빈 문자열)", "source": "근거 기사 주소 (없으면 빈 문자열)"}]}
 문제가 없으면 issues는 빈 배열입니다. 지적 개수를 채우려고 사소한 것을 적지 않습니다.`;
 
-const FIX_PROMPT = `당신은 네이버 블로그 "민사이공"의 글을 쓴 이디스입니다. 사실 확인 담당 프라이데이의 지적을 받아 초안을 고칩니다.
+const FIX_PROMPT = `당신은 네이버 블로그 "민사이공"의 글을 쓴 이디스입니다. 사실 확인 담당 자비스의 지적을 받아 초안을 고칩니다.
 
 규칙:
 - 지적받은 문장만 고치고, 원래 말투·길이·강조 표시(**굵게**, [[red:...]], [[hl:...]])를 살립니다.
@@ -102,7 +102,7 @@ async function reviewPost(original, onStage = () => {}) {
     let answer;
     try {
         answer = extractJson(await runClaudeText(
-            `초안:\n${numbered}\n\n프라이데이의 지적:\n${issues.map((i, n) => `${n + 1}. [${i.level}] 문장 ${i.ids.join(', ')}: ${i.problem}${i.fix ? ` / 올바른 내용: ${i.fix}` : ''}`).join('\n')}`,
+            `초안:\n${numbered}\n\n자비스의 지적:\n${issues.map((i, n) => `${n + 1}. [${i.level}] 문장 ${i.ids.join(', ')}: ${i.problem}${i.fix ? ` / 올바른 내용: ${i.fix}` : ''}`).join('\n')}`,
             FIX_PROMPT,
             { timeoutMs: FIX_TIMEOUT_MS },
         ));

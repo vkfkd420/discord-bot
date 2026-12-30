@@ -150,14 +150,14 @@ async function attachHtml(sent, post, images, draftId, drawing = false) {
     }
 }
 
-// 프라이데이의 검수 결과 (review가 null이면 검수를 못 한 초안)
+// 자비스의 검수 결과 (review가 null이면 검수를 못 한 초안)
 function reviewField(review) {
-    if (!review) return { name: '⚠️ 프라이데이 검수', value: '검수를 끝내지 못했어요. 숫자·날짜·이름을 직접 확인해 주세요.' };
+    if (!review) return { name: '⚠️ 자비스 검수', value: '검수를 끝내지 못했어요. 숫자·날짜·이름을 직접 확인해 주세요.' };
     const line = (mark) => (i) => `${mark} ${i.where ? `"${i.where}…" ` : ''}${i.problem}${i.source ? ` ([기사](${i.source}))` : ''}`;
     const lines = [`기사로 확인 ${review.checked}개 · 고침 ${review.fixed.length}개 · 직접 볼 것 ${review.open.length}개`, ...review.open.map(line('👀')), ...review.fixed.map(line('✏️'))];
     let value = lines[0];
     for (const l of lines.slice(1)) if (value.length + l.length < 1000) value += `\n${l}`; // 링크가 중간에 잘리지 않게 줄 단위로 넣는다
-    return { name: '🔍 프라이데이 검수', value };
+    return { name: '🔍 자비스 검수', value };
 }
 
 // images: buildImages 결과. 서식·사진이 들어간 HTML과 사진 PNG를 번호 순서로 첨부한다.
@@ -309,30 +309,24 @@ const isScoreRequest = (text) => /^(블로그\s*)?(글\s*)?성적표?\s*(좀\s*)
 
 function scoreEmbed(posts, lesson = '') {
     return new EmbedBuilder()
-        .setColor(0xff97ae)
+        .setColor(0xffd15a)
         .setTitle('📊 글 성적표')
         .setDescription(lesson ? `**배운 점** ${lesson}` : null)
         .addFields(posts.slice(0, 5).map((p) => score.describe(p)))
         .setFooter({ text: '방문자는 글을 올린 뒤 블로그 전체에서 늘어난 수예요 (글 하나의 조회수가 아니에요)' });
 }
 
-// 1·3·7일이 된 글을 채점해 오늘 스레드에 올린다. 올리는 봇은 프라이데이, 글을 못 쓰면 이디스가 대신 올린다.
-async function postScores(channel, friday) {
+// 1·3·7일이 된 글을 채점해 오늘 스레드에 올린다.
+async function postScores(channel) {
     await growth.sampleVisitors(process.env.NAVER_BLOG_ID).catch((err) => console.error(`[${NAME}] 방문자 수 기록 실패:`, err.message));
-    const job = office.startJob('friday', 'desk', '글 성적표 만드는 중…');
+    const job = office.startJob('edith', 'desk', '글 성적표 만드는 중…');
     try {
         const report = await score.makeReport(process.env.NAVER_BLOG_ID);
         if (!report) return;
         const target = await threadFor(channel);
         // 오래된 글부터 5개씩 나눠 담는다
         for (let i = 0; i < report.due.length; i += 5) {
-            const payload = { embeds: [scoreEmbed(report.due.slice(i, i + 5), i ? '' : report.lesson)] };
-            try {
-                await (await friday.channels.fetch(target.id)).send(payload);
-            } catch (err) {
-                console.error(`[${NAME}] 프라이데이가 성적표를 올리지 못함:`, err.message);
-                await target.send(payload);
-            }
+            await target.send({ embeds: [scoreEmbed(report.due.slice(i, i + 5), i ? '' : report.lesson)] });
         }
         job.end(`글 ${report.due.length}개의 성적표를 만들었어요`);
     } finally {
@@ -546,10 +540,10 @@ async function applyStory(client, draftId, story) {
     }
 }
 
-// 프라이데이가 초안의 사실을 확인하고 이디스가 고친다. 검수를 못 하면 쓴 글을 그대로 쓰고 카드에 알린다.
+// 자비스가 초안의 사실을 확인하고 이디스가 고친다. 검수를 못 하면 쓴 글을 그대로 쓰고 카드에 알린다.
 async function checkDraft(written, job) {
-    const checking = office.startJob('friday', 'desk', '이디스 초안 검수하는 중…');
-    job.set('desk', '프라이데이의 검수 기다리는 중…');
+    const checking = office.startJob('jarvis', 'desk', '이디스 초안 검수하는 중…');
+    job.set('desk', '자비스의 검수 기다리는 중…');
     try {
         const result = await reviewPost(written, () => {
             checking.end('이디스에게 고칠 곳을 알려 줬어요');
@@ -607,7 +601,7 @@ async function createDraft(channel, { topic, category = '경제', related = null
         job.set('desk', `글 쓰는 중: ${office.short(topic, 25)}`);
         const written = await writePost(topic, related, category, angle);
         if (run.dropped) return;
-        await working.edit(`🔍 "${topic}" 초안을 프라이데이가 확인하는 중이에요… (2~4분)`).catch(() => {});
+        await working.edit(`🔍 "${topic}" 초안을 자비스가 확인하는 중이에요… (2~4분)`).catch(() => {});
         const { post, review } = await checkDraft(written, job);
         const images = await buildImages(post);
         if (run.dropped) return;
@@ -934,7 +928,7 @@ function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
             cron.schedule(SCORE_CRON, async () => {
                 try {
                     await checkBlog();
-                    await postScores(await client.channels.fetch(process.env.BLOG_CHANNEL_ID), helperClient || client);
+                    await postScores(await client.channels.fetch(process.env.BLOG_CHANNEL_ID));
                 } catch (err) {
                     console.error(`[${NAME}] 글 성적표 실패:`, err.message);
                 }

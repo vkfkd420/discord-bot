@@ -228,6 +228,13 @@ function isDown(project) {
     return (project.watch || []).some((t) => servers[t]?.down);
 }
 
+// 감시하는 로그에서 오늘 여러 번 반복된 실패의 종류 수 (그만 알리기로 한 것은 뺀다)
+function repeated(project) {
+    const s = loadState()[project.id] || {};
+    const kinds = (project.watch || []).map((t) => s.logs?.[t]).filter((l) => l?.day === today()).flatMap((l) => Object.entries(l.kinds));
+    return kinds.filter(([key, k]) => k.n >= REPEATS_TO_ALERT && !(s.muted || []).includes(key)).length;
+}
+
 // 보고서 페이지의 프로젝트 목록에 보일 감시 상태 (글자 줄 목록)
 function status(project) {
     const s = loadState()[project.id] || {};
@@ -243,4 +250,4 @@ function status(project) {
     ];
 }
 
-module.exports = { checkServer, checkLog, checkCommits, checkLibraries, isDown, isUrl, mute, restart, status };
+module.exports = { checkServer, checkLog, checkCommits, checkLibraries, isDown, isUrl, mute, repeated, restart, status };
