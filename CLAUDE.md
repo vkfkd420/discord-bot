@@ -70,10 +70,11 @@ npm run project -- watch <이름> "C:/경로/logs/app.log"
    npm run devlog:build
    ```
 3. `.env.example`을 `.env`로 복사한다. **토큰과 키는 사용자가 직접 넣는다.** 채팅으로 받거나 화면에 출력하지 않는다.
-   - 꼭 필요한 것: `JARVIS_DISCORD_TOKEN`, `CLAUDE_BOT_ALLOWED_USER_IDS`, `CHANNEL_ID`
+   - 꼭 필요한 것: `JARVIS_DISCORD_TOKEN`, `CLAUDE_BOT_ALLOWED_USER_IDS`, `CHANNEL_ID`. 나머지는 비워 둬도 켜진다. 토큰 칸에 틀린 값이 있으면 봇 전체가 꺼졌다 켜지기를 반복한다.
    - 프라이데이는 `FRIDAY_DISCORD_TOKEN`. 없으면 프로젝트 보고를 자비스가 대신 올린다.
    - 이디스는 `EDITH_DISCORD_TOKEN`. 블로그를 안 쓰면 비워 둔다.
-4. 켜기: 시험은 `npm run jarvis`, 항상 켜 두기는 README의 "항상 켜 두기 (Windows)". `scripts/run-jarvis.cmd`에 Node 버전 경로(`v26.14.0`)가 적혀 있으니 설치한 버전에 맞춘다.
+   - 이디스가 그림까지 그리려면 Codex가 필요하다. 사용자가 Windows용 Codex 앱을 설치하고 ChatGPT 계정으로 로그인한다. 봇은 `%LOCALAPPDATA%\OpenAI\Codex\bin`에서 `codex.exe`를 찾고, 다른 곳에 있으면 `.env`의 `CODEX_CLI_PATH`에 적는다. 캐릭터 기준 그림(`jarvis/data/blog-character/`)도 예전 컴퓨터에서 옮겨야 한다. 켠 뒤 로그에 "그림 그리기(Codex) 로그인 확인"이 나오면 된 것이다. 없어도 글은 써지고, 그림 자리만 비어 있다.
+4. 켜기: 시험은 `npm run jarvis`, 항상 켜 두기는 README의 "항상 켜 두기 (Windows)". Node는 `scripts/run-jarvis.cmd`가 알아서 찾는다 (nvm이 있으면 20 이상 중 Claude Code가 설치된 최신 버전, 없으면 설치된 Node).
 5. **예전 컴퓨터의 봇은 끈다.** 같은 토큰으로 두 곳에서 켜면 답과 보고가 두 번 올라온다.
 
 ### 예전 컴퓨터에서 옮길 것 (깃에 없음)
@@ -81,7 +82,7 @@ npm run project -- watch <이름> "C:/경로/logs/app.log"
 봇을 끈 뒤 USB처럼 안전한 방법으로 같은 위치에 복사한다. 안 옮겨도 봇은 켜지고, 기록만 처음부터 쌓인다.
 
 - `.env`, `devlog/.env` (비밀 키)
-- `jarvis/data/` (초안, 예약, 연결 목록, 보고서), `stock-bot/src/data/` (관심종목)
+- `jarvis/data/` (초안, 예약, 연결 목록, 보고서, 캐릭터 기준 그림), `stock-bot/src/data/` (관심종목)
 - `devlog/prisma/dev.db` (할 일, 업무일지)
 
 옮긴 뒤 연결 목록의 폴더 위치가 다르면 `remove` 하고 새 위치로 `add` 한다.

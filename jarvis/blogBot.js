@@ -689,9 +689,9 @@ function startPreviewServer() {
 }
 
 function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
+    startPreviewServer(); // 사무실 화면에서 프로젝트를 연결하므로 이디스가 없어도 연다
     const token = process.env.EDITH_DISCORD_TOKEN;
     if (!token) return null;
-    startPreviewServer();
 
     const client = new Client({
         intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
