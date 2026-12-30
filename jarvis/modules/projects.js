@@ -55,7 +55,7 @@ module.exports = {
         if (!name) return JSON.stringify(summary());
         const project = pick(name);
         if (!project) return JSON.stringify({ 알림: `"${name}"이라는 프로젝트를 찾지 못했습니다. 아래 목록에 맞는 것이 있으면 그 이름으로 다시 찾고, 없으면 연결되어 있지 않다고 말하세요.`, ...summary() });
-        // 사무실 화면에서 이 프로젝트의 미니로봇이 자료를 가져오게 한다 (claudeCli.js가 답하는 동안 읽는다)
+        // 사무실 화면에서 미니로봇이 이 프로젝트 자료를 가져오게 한다 (claudeCli.js가 답하는 동안 읽는다)
         context?.onView?.('project', { id: project.id, name: project.name });
         return JSON.stringify(detail(project));
     },

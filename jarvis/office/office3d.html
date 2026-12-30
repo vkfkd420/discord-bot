@@ -332,7 +332,7 @@ function fillWall() {
     c.project = p; c.g.visible = !!p; c.outlet.userData.off = c.plate.userData.off = !p; if (!p) return; c.tint = tintOf(p.key); c.size = size; c.g.position.set((i % cols - (cols - 1) / 2) * 3.12 * size, UP + 2.45 + (1 - size) * .4 - Math.floor(i / cols) * .87 * size, ZP);
     if (changed) { c.tex.redraw(); c.lamp.material.color.set(LIGHTS[p.light]); c.lamp.material.emissive.set(LIGHTS[p.light]); c.jackSkin.color.set(p.on === false ? '#b9b5ad' : c.tint); }
   });
-  fillMinis(); $('pager').hidden = room !== ROOMS.office || pages < 2; $('page').textContent = `${page + 1} / ${pages}`; $('prev').disabled = page === 0; $('next').disabled = page === pages - 1;
+  $('pager').hidden = room !== ROOMS.office || pages < 2; $('page').textContent = `${page + 1} / ${pages}`; $('prev').disabled = page === 0; $('next').disabled = page === pages - 1;
 }
 const turn = n => { page = Math.max(0, page + n); fillWall(); }; $('prev').onclick = () => turn(-1); $('next').onclick = () => turn(1);
 function tickWall(dt) {
@@ -507,13 +507,13 @@ async function travel(name) {
   const from = camera.position.clone(), look = controls.target.clone(), inside = name === 'cellar'; if (inside && !ajar) { rungs.visible = true; for (let k = 0; k <= 1; k += .05) { lid.rotation.z = 1.9 * k * (2 - k); await pause(16); } }
   const [at, off] = GATES[name === 'office' ? 'fromCellar' : name], spot = new THREE.Vector3(...at), eye = spot.clone().add(new THREE.Vector3(...off)), t0 = performance.now();
   await new Promise(done => { const go = () => { const k = Math.min(1, (performance.now() - t0) / 900), q = k * k * (3 - 2 * k); camera.position.lerpVectors(from, eye, q); camera.lookAt(look.clone().lerp(spot, Math.min(1, q * 1.6))); veil.style.opacity = Math.max(0, k * 2.5 - 1.5); if (k < 1) setTimeout(go, 16); else done(); }; go(); });
-  if (!ajar) { lid.rotation.z = 0; rungs.visible = false; } room = ROOMS[name]; fit(); moving = false; for (const b of [...ALL, ...CREW]) b.tagEl.hidden = b.sayEl.hidden = true; for (const m of minis.values()) m.tagEl.hidden = m.sayEl.hidden = true; fillWall(); await pause(120); veil.style.opacity = 0; up.hidden = !inside;
+  if (!ajar) { lid.rotation.z = 0; rungs.visible = false; } room = ROOMS[name]; fit(); moving = false; for (const b of [...ALL, ...CREW]) b.tagEl.hidden = b.sayEl.hidden = true; for (const m of minis) m.tagEl.hidden = m.sayEl.hidden = true; fillWall(); await pause(120); veil.style.opacity = 0; up.hidden = !inside;
 }
 up.onclick = () => travel('office'); addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]') && e.target !== $('word')) travel('office'); });
 // 누를 수 있는 것: [물체, 하는 일]
 const open = hash => () => { location.href = `/office/library${hash}`; };
 const DOORS = { office: [[lid, () => travel('cellar')], ...cells.flatMap(c => [[c.outlet, () => flip(c.project)], [c.plate, () => { if (c.project.url) location.href = c.project.url; else flip(c.project); }]])], cellar: [[exit, () => travel('office')], ...contests.map(c => [c.wall, open(`#${c.kind}`)])] };
-const ray = new THREE.Raycaster(), doorAt = e => { const r = renderer.domElement.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera); const inside = room === ROOMS.cellar, c = inside && CREW.find(o => ray.intersectObject(o.root).length); const m = !inside && [...minis.values()].find(o => o.project.url && ray.intersectObject(o.root).length); return m ? () => { location.href = m.project.url; } : c ? () => talk(speaker = c) : DOORS[inside ? 'cellar' : 'office'].find(([o]) => !o.userData.off && ray.intersectObject(o).length)?.[1]; };
+const ray = new THREE.Raycaster(), doorAt = e => { const r = renderer.domElement.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera); const inside = room === ROOMS.cellar, c = inside && CREW.find(o => ray.intersectObject(o.root).length); return c ? () => talk(speaker = c) : DOORS[inside ? 'cellar' : 'office'].find(([o]) => !o.userData.off && ray.intersectObject(o).length)?.[1]; };
 let pressed = null; // 끌어서 돌린 것과 누른 것을 구분한다
 renderer.domElement.addEventListener('pointerdown', e => { pressed = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener('pointermove', e => { renderer.domElement.style.cursor = !e.buttons && doorAt(e) ? 'pointer' : ''; });
@@ -589,61 +589,69 @@ function tickPiles() { for (const b of ALL) { const { folders, page } = piles[b.
 const begin = b => { playing = true; free(b); b.scene = true; }, finish = b => { free(b); b.scene = false; b.nextIdle = clock + 2500; playing = false; };
 let visiting = null;
 async function playVisit(ids) {
-  const b = BOTS.friday, list = ids.map(miniOf).filter(m => m && !m.job && !m.away); if (!list.length) return; begin(b); await goUp(b, '로봇들 보고 받으러 가는 중'); await step(b, LX, -5, Math.PI);
-  for (const m of list.slice(0, 3)) { await step(b, Math.max(-7.4, Math.min(7.4, m.home[0] + 1)), -5, -Q * 1.3); const p = m.project; b.anim = 'talk'; b.status = `${p.name} 로봇에게 보고받는 중`; b.text = `${p.name} 어때요?`; await wait(1300); b.text = ''; b.anim = 'idle'; m.text = p.light === 'bad' ? `${p.line}!` : '이상 없어요!'; await wait(1900); m.text = ''; }
+  const b = BOTS.friday, list = ids.map(projectOf).filter(p => p && !miniJobs.some(j => j.project === p.id)).slice(0, 3), crew = minis.filter(isFree); if (!list.length || !crew.length) return; for (const m of crew) m.tasks++; begin(b); await goUp(b, '로봇들 보고 받으러 가는 중'); await step(b, LX, -5, Math.PI);
+  for (const [i, p] of list.entries()) { const m = crew[i % crew.length]; await step(b, Math.max(-7.4, Math.min(7.4, m.home[0] + 1)), -5, -Q * 1.3); b.anim = 'talk'; b.status = `${m.name}에게 보고받는 중`; b.text = `${p.name} 어때요?`; await wait(1300); b.text = ''; b.anim = 'idle'; m.text = p.light === 'bad' ? `${p.line}!` : '이상 없어요!'; await wait(1900); m.text = ''; }
+  for (const m of crew) m.tasks--;
   await goDown(b); finish(b); b.status = '쉬는 중';
 }
-// ── 미니로봇: 연결한 프로젝트마다 하나씩 맡는다. 평소에는 1.5층에 서 있다가, 일이 생기면 이름표 앞으로 날아가 정리하고 프라이데이에게 보고한다 ──
-const minis = new Map(), miniOf = id => [...minis.values()].find(m => m.project.id === id) || null;
-function buildMini(p) {
-  const root = new THREE.Group(), body = new THREE.Group(), skin = vinyl(tintOf(p.key)), dark = mat('#2b3252', .4); root.add(body); scene.add(root);
+// ── 미니로봇 세 대(삐·뽀·빕): 평소에는 1.5층에 서 있다가, 일이 생기면 쉬는 로봇이 맡아 이름표 앞으로 날아가 정리하고 프라이데이에게 보고한다 ──
+// 동시에 하는 일은 파악 둘(projects/index.js의 MAX_WORKERS)과 새 커밋 확인 하나까지라 세 대면 된다.
+let miniJobs = []; // 지금 미니로봇이 하는 일 (/office/state의 bot이 'mini'인 것)
+const projectOf = id => projects.list.find(p => p.id === id) || null, isFree = m => !m.job && !m.tasks;
+function buildMini([name, color], i) {
+  const root = new THREE.Group(), body = new THREE.Group(), skin = vinyl(color), dark = mat('#2b3252', .4); root.add(body); scene.add(root);
   box(.5, .4, .42, skin, 0, .56, 0, body, .13); box(.4, .24, .05, dark, 0, .56, .2, body, .05); box(.32, .25, .28, skin, 0, .24, 0, body, .09);
   const eye = new THREE.MeshBasicMaterial({ color: '#8ff0ff', toneMapped: false }), eyes = [-1, 1].map(k => { const e = ball(.04, eye, k * .09, .57, .225, body, 1, 1.25, .5); e.castShadow = false; return e; });
-  cyl(.014, .014, .14, dark, 0, .82, 0, body, 8); const lamp = ball(.05, new THREE.MeshStandardMaterial({ roughness: .4, emissive: '#000' }), 0, .91, 0, body); lamp.castShadow = false;
+  cyl(.014, .014, .14, dark, 0, .82, 0, body, 8); const lamp = ball(.05, new THREE.MeshStandardMaterial({ roughness: .4 }), 0, .91, 0, body); lamp.castShadow = false;
   const arms = [-1, 1].map(k => { const a = new THREE.Group(); a.position.set(k * .2, .32, 0); body.add(a); caps(.045, .1, skin, 0, -.08, 0, a); return a; }); for (const k of [-1, 1]) caps(.055, .03, dark, k * .085, .07, 0, body);
-  const file = new THREE.Group(); file.position.set(0, .3, .27); file.scale.setScalar(.72); file.visible = false; body.add(file); makeFolder(file).color.set(tintOf(p.key));
+  const file = new THREE.Group(); file.position.set(0, .3, .27); file.scale.setScalar(.72); file.visible = false; body.add(file); const cover = makeFolder(file);
   const jet = mesh(new THREE.ConeGeometry(.09, .24, 16), new THREE.MeshBasicMaterial({ color: '#ffd84d', transparent: true, opacity: .8, toneMapped: false }), 0, -.06, 0, body); jet.rotation.x = Math.PI; jet.castShadow = false; jet.visible = false;
   const beam = mesh(new THREE.PlaneGeometry(1, .05), new THREE.MeshBasicMaterial({ color: '#8ff0ff', transparent: true, opacity: .75, toneMapped: false }), 0, 0, 0, scene); beam.castShadow = false; beam.visible = false;
-  const el = (cls, text) => { const o = Object.assign(document.createElement('div'), { className: `${cls} mini`, textContent: text, hidden: true }); stage.append(o); return o; }, tagEl = el('tag', p.name), sayEl = el('say', ''); tagEl.style.background = tintOf(p.key);
-  return { root, body, eyes, lamp, arms, file, jet, beam, tagEl, sayEl, project: p, home: [0, UP, -5.5], at: null, to: null, face: 0, text: '', job: null, away: false, pop: ready ? 0 : 1, size: 1, phase: Math.random() * 9, chain: Promise.resolve() };
+  const el = (cls, text) => { const o = Object.assign(document.createElement('div'), { className: `${cls} mini`, textContent: text, hidden: true }); stage.append(o); return o; }, tagEl = el('tag', name), sayEl = el('say', ''), home = [(i - 1) * 2, UP, -5.5];
+  return { name, color, root, body, eyes, lamp, arms, file, cover, jet, beam, tagEl, sayEl, home, at: [...home], to: null, face: 0, text: '', job: null, carry: null, tasks: 0, away: false, size: 1.2, phase: i * 3, chain: Promise.resolve() }; // carry: 심부름 중인 프로젝트, tasks: 맡은 심부름 수
 }
-function dropMini(m) { scene.remove(m.root, m.beam); m.tagEl.remove(); m.sayEl.remove(); minis.delete(m.project.key); m.gone = true; m.landed?.(); }
-function fillMinis() {
-  const list = onWall().filter(p => p.light !== 'free'), gap = Math.min(1.7, 15 / Math.max(1, list.length)); for (const m of [...minis.values()]) if (!list.some(p => p.key === m.project.key)) dropMini(m);
-  list.forEach((p, i) => { if (!minis.has(p.key)) minis.set(p.key, buildMini(p)); const m = minis.get(p.key); m.project = p; m.size = Math.min(1, gap / .72); m.home = [(i - (list.length - 1) / 2) * gap, UP, -5.5]; m.at ||= [...m.home]; m.lamp.material.color.set(LIGHTS[p.light]); m.lamp.material.emissive.set(LIGHTS[p.light]); });
-}
+const minis = [['삐', '#bfe6c9'], ['뽀', '#cdbcf2'], ['빕', '#ffc9a3']].map(buildMini);
 // 심부름은 하나씩 차례로 한다. 끝나면 제자리로 돌아간다.
-function errand(m, run) { m.chain = m.chain.then(async () => { if (m.gone) return; m.away = true; try { await run(); } finally { m.to = null; m.text = ''; m.file.visible = m.away = false; } }); }
-const flyTo = (m, x, y, z) => { m.to = [x, y, z]; return m.gone ? Promise.resolve() : new Promise(done => { m.landed = done; }); };
+// 그 프로젝트를 정리하던 로봇이 있으면 그 로봇이, 없으면 쉬는 로봇이, 모두 바쁘면 심부름이 가장 적은 로봇이 맡는다.
+function errand(id, run) {
+  const p = projectOf(id); if (!p) return false; const m = minis.find(o => o.job?.project === id) || minis.find(isFree) || [...minis].sort((a, b) => a.tasks - b.tasks)[0]; m.tasks++;
+  m.chain = m.chain.then(async () => { m.away = true; m.carry = p; m.cover.color.set(tintOf(p.key)); try { await run(m); } finally { m.to = m.carry = null; m.text = ''; m.file.visible = m.away = false; m.tasks--; } }); return true;
+}
+// 새 일은 쉬는 로봇에게 준다. 쉬는 로봇이 없으면 다음 확인 때 다시 본다.
+function assign(jobs) {
+  miniJobs = jobs; for (const m of minis) m.job = jobs.find(j => j.id === m.job?.id) || null;
+  for (const j of jobs) if (!minis.some(m => m.job?.id === j.id)) { const m = minis.find(isFree); if (m) m.job = j; }
+}
+const flyTo = (m, x, y, z) => { m.to = [x, y, z]; return new Promise(done => { m.landed = done; }); };
 const leave = m => flyTo(m, m.at[0], UP + 1.1, -4.3), beside = b => [b.x + (b.x > 5 ? -1 : 1), b.y + .7, b.z + .8];
 async function flyHome(m) { await flyTo(m, m.home[0], UP + 1.1, -4.3); await flyTo(m, ...m.home); }
 // 정리한 자료를 들고 프라이데이가 있는 곳으로 가서 보고한다.
 async function playReport(m, text) {
-  const F = BOTS.friday, calm = () => !F.scene && !F.job; m.file.visible = true; await leave(m); if (calm()) { free(F); F.status = `${m.project.name} 로봇에게 보고받는 중`; } // 돌아다니던 중이면 멈춰서 기다린다
-  await flyTo(m, ...beside(F)); await flyTo(m, ...beside(F)); if (calm()) F.want = Math.atan2(m.at[0] - F.x, m.at[2] - F.z); m.text = text.replace(`${m.project.name} `, ''); await wait(1800);
+  const F = BOTS.friday, calm = () => !F.scene && !F.job; m.file.visible = true; await leave(m); if (calm()) { free(F); F.status = `${m.name}에게 보고받는 중`; } // 돌아다니던 중이면 멈춰서 기다린다
+  await flyTo(m, ...beside(F)); await flyTo(m, ...beside(F)); if (calm()) F.want = Math.atan2(m.at[0] - F.x, m.at[2] - F.z); m.text = text.replace(`${m.carry.name} `, ''); await wait(1800);
   m.text = ''; if (calm()) { F.text = '수고했어요!'; F.anim = 'talk'; } await wait(1700); if (calm()) { F.text = ''; F.anim = 'idle'; F.status = '쉬는 중'; F.nextIdle = clock + 1500; }
   m.text = ''; m.file.visible = false; await flyHome(m);
 }
 // 질문을 받은 봇의 책상으로 자료를 가져다주고, 일이 끝나면 도로 가져간다.
 const deskOf = b => [SPOTS[b.desk][0] - .58, 1.05, -1.5];
-async function bring(m, b) { m.file.visible = true; await leave(m); await flyTo(m, ...deskOf(b)); m.text = '자료 여기요!'; await wait(900); m.file.visible = false; b.pile = Math.min(3, (b.pile || 0) + 1); piles[b.id].folders[b.pile - 1].cover.color.set(tintOf(m.project.key)); b.pileOf = m.project.id; m.text = ''; await flyHome(m); }
+async function bring(m, b) { m.file.visible = true; await leave(m); await flyTo(m, ...deskOf(b)); m.text = '자료 여기요!'; await wait(900); m.file.visible = false; b.pile = Math.min(3, (b.pile || 0) + 1); piles[b.id].folders[b.pile - 1].cover.color.set(tintOf(m.carry.key)); b.pileOf = m.carry.id; m.text = ''; await flyHome(m); }
 async function collect(m, b) { await leave(m); await flyTo(m, ...deskOf(b)); b.pile = 0; m.file.visible = true; await wait(500); await flyHome(m); }
 function tickMinis(dt) {
-  for (const m of minis.values()) {
-    const p = m.project, t = clock / 1000 + m.phase, plate = m.job && !m.away && cells.find(c => c.project?.key === p.key), asleep = p.light === 'off' && !m.away, goal = m.to || (plate ? [plate.g.position.x + .75 * plate.size, plate.g.position.y - .62 * plate.size, ZP + .75] : m.home);
-    if (plate) plate.open = .5; else for (const c of cells) if (c.project?.key === p.key) c.open = 0;
+  const napping = !projects.list.some(p => p.on); for (const c of cells) c.open = 0; // 꽂힌 프로젝트가 없으면 존다
+  for (const m of minis) {
+    const p = m.carry || projectOf(m.job?.project), t = clock / 1000 + m.phase, plate = m.job && !m.away && p && cells.find(c => c.project?.key === p.key), asleep = napping && !m.away && !m.job, goal = m.to || (plate ? [plate.g.position.x + .75 * plate.size, plate.g.position.y - .62 * plate.size, ZP + .75] : m.home);
+    if (plate) plate.open = .5; const light = asleep ? 'off' : m.job ? 'busy' : 'ok'; if (m.light !== light) { m.light = light; m.lamp.material.color.set(LIGHTS[light]); m.lamp.material.emissive.set(LIGHTS[light]); }
     const d = goal.map((v, i) => v - m.at[i]), far = Math.hypot(...d), left = dt / 1000 * (m.away ? 5 : 2.6), move = far > .02; m.at = far <= left ? [...goal] : m.at.map((v, i) => v + d[i] / far * left); if (far <= left && m.to && m.landed) { const done = m.landed; m.landed = null; done(); }
     const air = m.at[1] > UP + .03 || m.at[2] > -4.7, want = move && Math.hypot(d[0], d[2]) > .1 ? Math.atan2(d[0], d[2]) : plate ? Math.PI * .86 : m.away ? -.5 : 0; m.face += Math.atan2(Math.sin(want - m.face), Math.cos(want - m.face)) * Math.min(1, dt * .009);
-    if (m.pop < 1) m.pop = Math.min(1, m.pop + dt / 700); const q = m.pop, hop = hovered === p.key && !air ? Math.abs(Math.sin(t * 6)) * .16 : 0;
-    m.root.position.set(m.at[0], m.at[1] + (air ? Math.sin(t * 4) * .05 : 0) + hop, m.at[2]); m.root.rotation.y = m.face; m.root.scale.setScalar(m.size * (q < 1 ? q * (1 + Math.sin(q * Math.PI) * .5) : 1)); m.body.rotation.x = ease(m.body.rotation.x, asleep ? .28 : move && air ? .3 : 0, .15); m.body.rotation.z = !air && !asleep ? Math.sin(t * (move ? 12 : 1.6)) * (move ? .08 : .03) : 0;
-    m.jet.visible = air; m.jet.scale.y = 1 + Math.sin(t * 30) * .25; const blink = asleep || t % 3.7 < .12; for (const e of m.eyes) e.scale.y = blink ? .15 : 1.25; m.lamp.material.emissiveIntensity = glowOf(p);
+    m.root.position.set(m.at[0], m.at[1] + (air ? Math.sin(t * 4) * .05 : 0), m.at[2]); m.root.rotation.y = m.face; m.root.scale.setScalar(m.size); m.body.rotation.x = ease(m.body.rotation.x, asleep ? .28 : move && air ? .3 : 0, .15); m.body.rotation.z = !air && !asleep ? Math.sin(t * (move ? 12 : 1.6)) * (move ? .08 : .03) : 0;
+    m.jet.visible = air; m.jet.scale.y = 1 + Math.sin(t * 30) * .25; const blink = asleep || t % 3.7 < .12; for (const e of m.eyes) e.scale.y = blink ? .15 : 1.25; m.lamp.material.emissiveIntensity = glowOf({ light });
     m.arms.forEach((a, i) => { a.rotation.x = m.file.visible ? -1.3 : plate ? -1.4 + Math.sin(t * 14 + i * 2) * .35 : 0; a.rotation.z = (i ? 1 : -1) * (m.text && !m.file.visible && i ? 2.4 + Math.sin(t * 9) * .3 : .25); });
     m.beam.visible = !!plate && !move; if (m.beam.visible) { m.beam.scale.set(2.05 * plate.size, plate.size, 1); m.beam.position.set(plate.g.position.x - .39 * plate.size, plate.g.position.y + Math.sin(t * 2.2) * .3 * plate.size, plate.g.position.z + .16); }
   }
 }
 function labelMinis(w, h) {
-  for (const m of minis.values()) {
-    const text = m.text || (m.job && !m.away ? '정리 중…' : ''), hide = room !== ROOMS.office; m.sayEl.hidden = hide || !text; m.tagEl.hidden = hide || !(hovered === m.project.key || m.away); if (hide || (m.sayEl.hidden && m.tagEl.hidden)) continue;
+  for (const m of minis) {
+    const text = m.text || (m.job && !m.away ? '정리 중…' : ''), hide = room !== ROOMS.office; m.sayEl.hidden = hide || !text; m.tagEl.hidden = hide; const tag = m.carry ? `${m.name} · ${m.carry.name}` : m.name; if (m.tagEl.textContent !== tag) m.tagEl.textContent = tag; m.tagEl.style.background = m.color; if (hide || (m.sayEl.hidden && m.tagEl.hidden)) continue;
     v3.set(m.at[0], m.at[1] + 1.02 * m.size, m.at[2]).project(camera); const x = (v3.x + 1) / 2 * w, y = (1 - v3.y) / 2 * h; if (m.sayEl.textContent !== text) m.sayEl.textContent = text; m.tagEl.style.zIndex = m.sayEl.style.zIndex = 300;
     const put = (o, up) => { o.style.transform = `translate(${Math.max(4, Math.min(w - o.offsetWidth - 4, x - o.offsetWidth / 2))}px,${Math.max(4, y - up - o.offsetHeight)}px)`; }; if (!m.tagEl.hidden) put(m.tagEl, 2); if (!m.sayEl.hidden) put(m.sayEl, m.tagEl.hidden ? 4 : 24);
   }
@@ -652,8 +660,8 @@ const PLACE = { news: () => ['news', 'read'], draw: () => ['easel', 'paint'], me
 function direct(b) {
   if (b.scene) return;
   const need = b.job?.project && `${b.job.id}/${b.job.fetches}`;
-  if (need && b.fetched !== need) { b.fetched = need; const m = miniOf(b.job.project); if (m) errand(m, () => bring(m, b)); }
-  if (!b.job && b.pileOf) { const m = miniOf(b.pileOf); b.pileOf = null; if (m) errand(m, () => collect(m, b)); else b.pile = 0; }
+  if (need && b.fetched !== need) { b.fetched = need; errand(b.job.project, m => bring(m, b)); }
+  if (!b.job && b.pileOf) { const id = b.pileOf; b.pileOf = null; if (!errand(id, m => collect(m, b))) b.pile = 0; }
   if (b.job) { const [spot, anim] = (PLACE[b.job.stage] || PLACE.desk)(b); if (b.key !== spot) { free(b); b.key = spot; b.had = true; b.done = ''; walk(b, spot); } b.status = b.job.text || '회의 듣는 중'; if (!b.path.length) { b.anim = anim === 'meet' && b.job.text ? 'talk' : anim; b.text = b.job.text; } }
   else if (b.had) { b.had = false; free(b); b.anim = b.done ? 'talk' : 'idle'; b.text = b.done; b.status = '일을 마쳤어요'; b.nextIdle = clock + 3500; } else if (clock > b.nextIdle) idle(b);
 }
@@ -711,11 +719,11 @@ function apply(state) {
   for (const h of state.handoffs) if (h.n > seen && !scenes.includes(BOTS[h.to])) scenes.push(BOTS[h.to]);
   for (const h of state.trips || []) if (h.n > seen && !scenes.includes(J)) scenes.push(J); // 자비스 자신이면 지하방 심부름
   for (const v of state.visits || []) if (v.n > seen) visiting = v.projects;
-  for (const v of state.reports || []) if (v.n > seen) { const m = miniOf(v.project); if (m) errand(m, () => playReport(m, v.text)); }
+  for (const v of state.reports || []) if (v.n > seen) errand(v.project, m => playReport(m, v.text));
   seen = state.seq;
   for (const b of ALL) b.job = state.jobs.filter(j => j.bot === b.id).pop() || null;
-  const crew = [...minis.values()]; for (const m of crew) m.job = state.jobs.filter(j => j.bot === 'mini' && j.project === m.project.id).pop() || null;
-  const work = crew.filter(m => m.job), text = !crew.length ? '프로젝트를 연결하면 하나씩 생겨요' : work.length ? `${crew.length}대 중 ${work.length}대가 일하는 중` : `${crew.length}대 모두 대기 중`; if (miniRow.textContent !== text) miniRow.textContent = text;
+  assign(state.jobs.filter(j => j.bot === 'mini'));
+  const work = minis.filter(m => m.job), text = work.length ? `${work.map(m => m.name).join(', ')} 일하는 중` : `${minis.map(m => m.name).join(', ')} 모두 대기 중`; if (miniRow.textContent !== text) miniRow.textContent = text;
   listProjects();
 }
 const get = async url => { const res = await fetch(url, { signal: AbortSignal.timeout(4000) }); if (!res.ok) throw new Error(res.status); return res.json(); };
@@ -773,7 +781,7 @@ function drawChips() {
 let drawn = '';
 function listProjects() {
   if (!ready) return; drawChips();
-  const by = id => { const m = miniOf(id); return m?.job ? { id: 'mini', name: '전담 로봇', color: LIGHTS.busy, job: m.job } : ALL.find(b => b.job?.project === id); }, view = shown(), key = JSON.stringify([group + '/' + $('word').value, view, view.map(p => by(p.id)?.job.text)]); if (key === drawn) return;
+  const by = id => { const job = miniJobs.find(j => j.project === id); return job ? { id: 'mini', name: minis.find(m => m.job === job)?.name || '미니로봇', color: LIGHTS.busy, job } : ALL.find(b => b.job?.project === id); }, view = shown(), key = JSON.stringify([group + '/' + $('word').value, view, view.map(p => [by(p.id)?.name, by(p.id)?.job.text])]); if (key === drawn) return;
   const box = $('projects'), top = box.scrollTop, known = new Set([...box.children].map(o => o.dataset.key)), same = drawn && JSON.parse(drawn)[0] === group + '/' + $('word').value, focus = document.activeElement?.closest?.('.plug') && document.activeElement.closest('.proj').dataset.key; drawn = key;
   box.replaceChildren(...view.map(p => {
     const bot = by(p.id), row = document.createElement('div'), a = document.createElement(p.url ? 'a' : 'div'), n = document.createElement('b'), s = document.createElement('small'), tint = tintOf(p.key), on = p.on !== false;

@@ -200,7 +200,7 @@ async function tick(client, channelId) {
         store.update(project.id, { state: 'running', error: undefined });
         const channel = await client.channels.fetch(channelId).catch(() => null);
         const post = (payload) => channel?.send(payload).catch((err) => console.error('[프로젝트] 디스코드에 올리지 못함:', err.message));
-        await post(`🔎 **${project.name}** 전담 로봇이 코드를 읽고 있어요. 정리가 끝나면 보고서를 올릴게요. 몇 분 걸려요.`);
+        await post(`🔎 **${project.name}** 미니로봇이 코드를 읽고 있어요. 정리가 끝나면 보고서를 올릴게요. 몇 분 걸려요.`);
         try {
             const report = await diagnose(project, (stage, text) => job.set(stage, text));
             store.update(project.id, { state: 'done', reportAt: report.at });
