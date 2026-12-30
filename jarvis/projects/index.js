@@ -10,9 +10,11 @@ const { createTodo, fetchProjects } = require('../../stock-bot/src/assistant/dev
 const office = require('../office/status');
 const { diagnose } = require('./diagnose');
 const { checkFixed } = require('./fixed');
+const notion = require('./notion');
 const { page, esc } = require('./report');
 const store = require('./store');
 const watch = require('./watch');
+const weekly = require('./weekly');
 
 const BUTTON_PREFIX = 'project:';
 const PORT = Number(process.env.PROJECT_PORT) || 3940;
@@ -260,6 +262,14 @@ function startProjects({ client, allowedUserIds }) {
     }), WATCH_MS);
     setInterval(look((p) => (p.state === 'done' ? [() => watch.checkCommits(p), () => checkFixed(p)] : [])), 2 * WATCH_MS);
     cron.schedule(LIBRARY_CRON, look((p) => [() => watch.checkLibraries(p)]), { timezone: 'Asia/Seoul' });
+    cron.schedule(weekly.WEEKLY_CRON, async () => {
+        if (!notion.enabled()) return;
+        const text = await weekly.run().catch((err) => {
+            console.error('[주간 정리] 실패:', err.message);
+            return `⚠️ 주간 업무 정리에 실패했어요: ${short(err.message, 300)}`;
+        });
+        await client.channels.fetch(channelId).then((c) => c.send(text)).catch((err) => console.error('[주간 정리] 디스코드에 올리지 못함:', err.message));
+    }, { timezone: 'Asia/Seoul' });
     console.log(`📋 프로젝트 파악·감시 켜짐 (http://127.0.0.1:${PORT})`);
 }
 

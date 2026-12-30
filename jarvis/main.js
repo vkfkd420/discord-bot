@@ -17,6 +17,7 @@ const morningBrief = require('./morningBrief');
 const contest = require('./trader/contest');
 const stockContest = require('./stocks/contest');
 const projects = require('./projects');
+const weekly = require('./projects/weekly');
 const office = require('./office/status');
 
 // 자비스(Claude 구독 비서)를 실행한다 (주식봇 stock-bot/src/index.js와 별개).
@@ -59,6 +60,10 @@ async function jarvisAgent(text, context = {}, history) {
     }
     if (stockContest.isStockContestRequest(text)) {
         const reply = stockContest.report(await stockContest.latest());
+        return { reply, messages: [...(history || []), { role: 'user', content: text }, { role: 'assistant', content: reply }] };
+    }
+    if (weekly.isWeeklyRequest(text)) {
+        const reply = await weekly.run();
         return { reply, messages: [...(history || []), { role: 'user', content: text }, { role: 'assistant', content: reply }] };
     }
     const title = context.scheduled && /^\[예약 작업 "(.*?)" 자동 실행\]/.exec(text)?.[1];

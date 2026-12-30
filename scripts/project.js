@@ -6,6 +6,8 @@
 //   npm run project -- again <이름|id>      다시 진단
 //   npm run project -- watch <이름|id> <주소나 로그 파일>    서버·로그 감시 (커밋과 라이브러리는 연결하면 자동)
 //   npm run project -- unwatch <이름|id> <주소나 로그 파일>  감시 그만하기
+//   npm run project -- personal <이름|id>   개인 프로젝트로 표시 (주간 업무 정리에서 뺀다)
+//   npm run project -- work <이름|id>       다시 회사 프로젝트로 표시
 //   npm run project -- remove <이름|id>     연결 끊기 (프로젝트 폴더는 그대로)
 const fs = require('fs');
 const path = require('path');
@@ -34,7 +36,7 @@ async function run() {
         console.log(`폴더 지정 풂: ${path.resolve(args[0])}`);
     } else if (command === 'list') {
         const list = store.load();
-        console.log(list.map((p) => `${p.id}  ${p.paused ? '대기' : p.state}  ${p.name}  ${p.path}${p.error ? `  (${p.error})` : ''}${(p.watch || []).map((t) => `\n          감시: ${t}`).join('')}`).join('\n') || '연결한 프로젝트가 없어요.');
+        console.log(list.map((p) => `${p.id}  ${p.paused ? '대기' : p.state}  ${p.name}${p.personal ? ' (개인)' : ''}  ${p.path}${p.error ? `  (${p.error})` : ''}${(p.watch || []).map((t) => `\n          감시: ${t}`).join('')}`).join('\n') || '연결한 프로젝트가 없어요.');
         for (const f of store.loadFolders()) console.log(`지정한 폴더: ${f}`);
     } else if (command === 'again') {
         const project = pick(args[0]);
@@ -50,12 +52,16 @@ async function run() {
         if (command === 'unwatch' && rest.length === (project.watch || []).length) throw new Error(`감시하고 있지 않아요: ${target}`);
         store.update(project.id, { watch: command === 'watch' ? [...rest, target] : rest });
         console.log(`${command === 'watch' ? '감시 시작' : '감시 끝'}: ${project.name} ${target}`);
+    } else if (['personal', 'work'].includes(command)) {
+        const project = pick(args[0]);
+        store.update(project.id, { personal: command === 'personal' });
+        console.log(command === 'personal' ? `개인 프로젝트로 표시: ${project.name} (주간 업무 정리에서 빠져요)` : `회사 프로젝트로 표시: ${project.name}`);
     } else if (command === 'remove') {
         const project = pick(args[0]);
         store.remove(project.id);
         console.log(`연결 끊음: ${project.name}`);
     } else {
-        console.log('사용법: npm run project -- add <폴더> | folder <폴더> | unfolder <폴더> | list | again <이름> | watch <이름> <주소나 로그> | unwatch <이름> <주소나 로그> | remove <이름>');
+        console.log('사용법: npm run project -- add <폴더> | folder <폴더> | unfolder <폴더> | list | again <이름> | watch <이름> <주소나 로그> | unwatch <이름> <주소나 로그> | personal <이름> | work <이름> | remove <이름>');
         process.exitCode = 1;
     }
 }

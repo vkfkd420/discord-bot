@@ -10,6 +10,7 @@ const { setHelperUserId } = require('./helperRef');
 const confirm = require('./confirm');
 const worklogCard = require('./worklogCard');
 const office = require('./office/status');
+const weekly = require('./projects/weekly');
 const devIssueCommand = require('../stock-bot/src/commands/devissue');
 const { CARD_BUTTON_PREFIX } = require('../stock-bot/src/ui/devIssueView');
 
@@ -74,6 +75,10 @@ function startHelperBot({ jarvisClient, allowedUserIds }) {
 
         await message.react('✅').catch(() => {});
         await message.channel.sendTyping().catch(() => {});
+        if (weekly.isWeeklyRequest(text)) {
+            await message.reply(await weekly.run().catch((err) => `주간 업무 정리에 실패했어요: ${err.message}`)).catch((err) => console.error('[주간 정리] 답하지 못함:', err.message));
+            return;
+        }
         const job = office.startJob('friday', 'desk', `일하는 중: ${office.short(text, 25)}`);
         try {
             const { reply, afterReply } = await runCliAgent(

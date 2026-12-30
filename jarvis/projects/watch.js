@@ -250,4 +250,4 @@ function status(project) {
     ];
 }
 
-module.exports = { checkServer, checkLog, checkCommits, checkLibraries, isDown, isUrl, mute, remember, repeated, restart, status };
+module.exports = { checkServer, checkLog, checkCommits, checkLibraries, isDown, isUrl, maskDiff, mute, remember, repeated, restart, status };
