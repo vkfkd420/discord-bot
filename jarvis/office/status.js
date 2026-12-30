@@ -1,5 +1,6 @@
 // 민사이공 사무실 화면(office3d.html)에 보여 줄 봇들의 지금 상태. 메모리에만 두고, 재시작하면 비워진다.
 // 봇 코드에서는 startJob()으로 일을 시작하고 job.set()으로 단계를 바꾸고 job.end()로 끝낸다.
+// bot이 'claude'·'gpt'·'gemini'면 경영 회의에 온 손님 AI다 (council/). 회의 탁자에만 앉는다.
 // bot이 'mini'면 프로젝트를 정리하는 미니로봇의 일이다. 끝나면 프라이데이에게 보고하러 간다.
 // 단계: files(미니로봇에게 프로젝트 자료 받기, project를 함께 넘긴다) | desk(책상에서 일하기) | news(기사 찾기) | draw(그림 그리기) | meet(회의 탁자, 말하는 봇만 text가 있다)
 const BOOT = Date.now();

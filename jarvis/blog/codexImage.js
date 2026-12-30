@@ -86,9 +86,27 @@ function drawIllustration(scene, rules) {
     return job;
 }
 
+// 글로만 묻고 답을 받는다 (경영 회의). 부를 때마다 새 대화라 그림에는 영향이 없다. 그리던 그림이 있으면 끝난 뒤에 묻는다.
+async function ask(prompt) {
+    const args = ['exec', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config', '--json', '-s', 'read-only', '-C', WORK_DIR,
+        ...DISABLED.flatMap((f) => ['--disable', f]), '-'];
+    const { code, out, err } = await runCodex(args, prompt, TIMEOUT_MS);
+    const events = out.split('\n').flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } });
+    const said = events.filter((e) => e.item?.type === 'agent_message').map((e) => e.item.text).pop();
+    if (said) return said;
+    const failed = events.map((e) => e.error?.message || (e.type === 'error' && e.message)).filter(Boolean).pop();
+    throw new Error(String(failed || err.trim().split('\n').pop() || `Codex 종료 코드 ${code}`).slice(0, 200));
+}
+
+function askCodex(prompt) {
+    const job = queue.then(() => ask(prompt));
+    queue = job.catch(() => {});
+    return job;
+}
+
 async function checkCodex() {
     const { code, out, err } = await runCodex(['login', 'status'], '', 20000);
     if (code !== 0) throw new Error((out + err).trim().split('\n').pop() || '로그인이 필요해요');
 }
 
-module.exports = { drawIllustration, checkCodex };
+module.exports = { askCodex, drawIllustration, checkCodex };

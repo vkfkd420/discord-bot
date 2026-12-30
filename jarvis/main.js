@@ -18,6 +18,7 @@ const contest = require('./trader/contest');
 const stockContest = require('./stocks/contest');
 const projects = require('./projects');
 const weekly = require('./projects/weekly');
+const council = require('./council');
 const office = require('./office/status');
 
 // 자비스(Claude 구독 비서)를 실행한다 (주식봇 stock-bot/src/index.js와 별개).
@@ -48,7 +49,9 @@ process.on('SIGTERM', () => process.exit(0));
 const briefClients = {}; // 아침 브리핑을 올릴 봇들 { jarvis, friday, edith }
 
 // 답을 준비하는 동안 사무실 화면(office/)에 일하는 모습으로 보이게 한다.
-async function jarvisAgent(text, context = {}, history) {
+async function jarvisAgent(raw, context = {}, history) {
+    // @자비스를 고를 때 봇 대신 같은 이름의 역할이 골라지면 <@&숫자>가 남는다. 지워야 부탁한 말을 알아듣는다.
+    const text = raw.replace(/<@&\d+>/g, '').trim() || '안녕';
     if (morningBrief.isBriefRequest(text)) {
         const [mine, ...others] = await morningBrief.makeBrief(MEETING_CRON);
         const messages = [...(history || []), { role: 'user', content: text }, { role: 'assistant', content: [mine, ...others].map((p) => p.text).join('\n\n') }];
@@ -65,6 +68,11 @@ async function jarvisAgent(text, context = {}, history) {
     if (weekly.isWeeklyRequest(text)) {
         const reply = await weekly.run();
         return { reply, messages: [...(history || []), { role: 'user', content: text }, { role: 'assistant', content: reply }] };
+    }
+    if (council.isCouncilRequest(text)) {
+        const reply = '네, 경영 회의를 열게요.';
+        const afterReply = async (message) => { council.run(message.channel); }; // 몇 분 걸리므로 기다리지 않는다
+        return { reply, messages: [...(history || []), { role: 'user', content: text }, { role: 'assistant', content: reply }], afterReply };
     }
     const title = context.scheduled && /^\[예약 작업 "(.*?)" 자동 실행\]/.exec(text)?.[1];
     const job = office.startJob('jarvis', 'desk', title ? `예약 작업 하는 중: ${office.short(title, 25)}` : '답변 준비하는 중…');
@@ -116,6 +124,9 @@ async function main() {
 
     // 연결한 프로젝트 파악·진단 보고 (projects/, 연결은 npm run project). 프라이데이가 없으면 자비스가 올린다.
     projects.startProjects({ client: helperClient || client, allowedUserIds });
+
+    // 매주 월요일 20:00 경영 회의: 클로드·GPT·제미나이 (council/)
+    council.startCouncil({ client, allowedUserIds });
 
     // 비트코인 가상 매매 대결 (trader/contest.js, 실제 돈은 쓰지 않음)
     contest.startContest(client);

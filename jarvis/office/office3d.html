@@ -507,7 +507,7 @@ async function travel(name) {
   const from = camera.position.clone(), look = controls.target.clone(), inside = name === 'cellar'; if (inside && !ajar) { rungs.visible = true; for (let k = 0; k <= 1; k += .05) { lid.rotation.z = 1.9 * k * (2 - k); await pause(16); } }
   const [at, off] = GATES[name === 'office' ? 'fromCellar' : name], spot = new THREE.Vector3(...at), eye = spot.clone().add(new THREE.Vector3(...off)), t0 = performance.now();
   await new Promise(done => { const go = () => { const k = Math.min(1, (performance.now() - t0) / 900), q = k * k * (3 - 2 * k); camera.position.lerpVectors(from, eye, q); camera.lookAt(look.clone().lerp(spot, Math.min(1, q * 1.6))); veil.style.opacity = Math.max(0, k * 2.5 - 1.5); if (k < 1) setTimeout(go, 16); else done(); }; go(); });
-  if (!ajar) { lid.rotation.z = 0; rungs.visible = false; } room = ROOMS[name]; fit(); moving = false; for (const b of [...ALL, ...CREW]) b.tagEl.hidden = b.sayEl.hidden = true; for (const m of minis) m.tagEl.hidden = m.sayEl.hidden = true; fillWall(); await pause(120); veil.style.opacity = 0; up.hidden = !inside;
+  if (!ajar) { lid.rotation.z = 0; rungs.visible = false; } room = ROOMS[name]; fit(); moving = false; for (const b of [...ALL, ...CREW]) b.tagEl.hidden = b.sayEl.hidden = true; for (const m of [...minis, ...guests]) m.tagEl.hidden = m.sayEl.hidden = true; fillWall(); await pause(120); veil.style.opacity = 0; up.hidden = !inside;
 }
 up.onclick = () => travel('office'); addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]') && e.target !== $('word')) travel('office'); });
 // 누를 수 있는 것: [물체, 하는 일]
@@ -649,11 +649,57 @@ function tickMinis(dt) {
     m.beam.visible = !!plate && !move; if (m.beam.visible) { m.beam.scale.set(2.05 * plate.size, plate.size, 1); m.beam.position.set(plate.g.position.x - .39 * plate.size, plate.g.position.y + Math.sin(t * 2.2) * .3 * plate.size, plate.g.position.z + .16); }
   }
 }
+// ── 경영 회의에 오는 손님 AI (/office/state의 bot이 'claude'·'gpt'·'gemini'인 것). 회의 때만 날아와 탁자에 둘러앉는다 ──
+const DOOR = [9.6, 2.6, 3.2];
+// 클로드는 여우, GPT는 개구리, 제미나이는 고래. 움직이는 부분(눈·팔·불빛·불꽃)은 미니로봇과 같은 이름으로 돌려준다
+function buildGuest(id, name, color, i) {
+  const root = new THREE.Group(), body = new THREE.Group(), skin = vinyl(color), cream = vinyl('#fff6e6'), dark = vinyl(NAVY), pink = mat('#ff9fae'); root.add(body); scene.add(root); let eyes, armX = .23, lampAt = [0, .43, .22];
+  const smile = (r, x, y, z) => { const o = mesh(new THREE.TorusGeometry(r, .013, 8, 24, Math.PI * .8), dark, x, y, z, body); o.rotation.z = Math.PI * 1.1; };
+  if (id === 'claude') {
+    ball(.23, skin, 0, .24, 0, body, 1, 1.02, .88); ball(.15, cream, 0, .23, .12, body, 1, 1.1, .62);
+    ball(.33, skin, 0, .68, 0, body, 1.1, .85, .9); for (const k of [-1, 1]) { ball(.17, cream, k * .14, .6, .165, body, 1.1, .72, .72); const e = mesh(new THREE.ConeGeometry(.125, .3, 24), skin, k * .23, .99, -.01, body); e.rotation.z = -k * .22; e.scale.z = .6; const c = mesh(new THREE.ConeGeometry(.07, .17, 24), cream, k * .225, .97, .055, body); c.rotation.z = -k * .22; c.scale.z = .5; const tip = mesh(new THREE.ConeGeometry(.052, .125, 24), dark, k * .25, 1.082, -.01, body); tip.rotation.z = -k * .22; tip.scale.z = .66; }
+    ball(.042, dark, 0, .645, .3, body, 1.2, .85, .8); eyes = [-1, 1].map(k => ball(.04, dark, k * .135, .75, .268, body, 1, 1.25, .5));
+    const tail = new THREE.Group(); tail.position.set(.14, .16, -.2); tail.rotation.set(-.5, 0, -.75); body.add(tail); ball(.13, skin, 0, .2, 0, tail, 1, 1.75, 1); ball(.095, cream, 0, .4, 0, tail, 1, 1.15, 1);
+  } else if (id === 'gpt') {
+    ball(.27, skin, 0, .24, 0, body, 1.08, .92, .88); ball(.18, cream, 0, .22, .125, body, 1.1, 1, .62); ball(.35, skin, 0, .62, 0, body, 1.18, .72, .92);
+    eyes = [-1, 1].map(k => { ball(.135, skin, k * .21, .85, .03, body); ball(.1, cream, k * .21, .865, .085, body); ball(.045, pink, k * .3, .6, .235, body, 1.2, .8, .4); return ball(.052, dark, k * .205, .865, .165, body, 1, 1.25, .5); });
+    smile(.13, 0, .64, .315); for (const k of [-1, 1]) ball(.12, skin, k * .24, .07, .1, body, 1.25, .5, 1.2); armX = .28; lampAt = [0, .41, .235];
+  } else {
+    ball(.4, skin, 0, .45, 0, body, 1.08, .95, 1); ball(.36, cream, 0, .345, .055, body, 1.05, .78, 1.0);
+    for (const k of [-1, 1]) ball(.035, pink, k * .245, .43, .33, body, 1.2, .8, .4);
+    smile(.06, 0, .47, .4);
+    const tail = new THREE.Group(); tail.position.set(0, .42, -.36); tail.rotation.x = -.7; body.add(tail); ball(.12, skin, 0, .08, 0, tail, .9, 1.6, .8); for (const k of [-1, 1]) { const f = ball(.12, skin, k * .13, .31, 0, tail, 1.35, .6, .4); f.rotation.z = k * .5; }
+    const water = vinyl('#d6f0ff'); cyl(.025, .035, .14, water, 0, .9, 0, body, 12); for (const k of [-1, 1]) { mesh(new THREE.TorusGeometry(.075, .024, 10, 24, Math.PI), water, k * .075, .96, 0, body); ball(.036, water, k * .15, .945, 0, body); }
+    eyes = [-1, 1].map(k => ball(.043, dark, k * .17, .52, .365, body, 1, 1.25, .5)); armX = .4; lampAt = [0, .9, 0]; // 불빛은 물줄기 뿌리에 있다
+  }
+  const lamp = ball(.045, new THREE.MeshStandardMaterial({ color: '#ffd84d', emissive: '#ffb52e', roughness: .35 }), ...lampAt, body);
+  const arms = [-1, 1].map(k => { const a = new THREE.Group(); a.position.set(k * armX, .36, .03); body.add(a); caps(.055, .11, skin, 0, -.08, 0, a); return a; });
+  const jet = mesh(new THREE.ConeGeometry(.09, .24, 16), new THREE.MeshBasicMaterial({ color: '#ffd84d', transparent: true, opacity: .8, toneMapped: false }), 0, -.08, 0, body); jet.rotation.x = Math.PI; jet.castShadow = false;
+  const el = (cls, text) => { const o = Object.assign(document.createElement('div'), { className: `${cls} mini`, textContent: text, hidden: true }); stage.append(o); return o; };
+  return { id, name, color, root, body, eyes, lamp, arms, jet, tagEl: el('tag', name), sayEl: el('say', ''), face: 0, text: '', job: null, phase: i * 3 };
+}
+const guests = [['claude', '클로드', '#f2a477', [-1.02, .4, 2.3], Q * .5, 'left'], ['gpt', 'GPT', '#86d6ae', [.15, .3, 3.68], Q * .62, 'down'], ['gemini', '제미나이', '#8fb4ff', [1.82, .4, 2.3], -Q * .5, 'right']].map(([id, name, color, seat, turn, side], i) => {
+  const g = Object.assign(buildGuest(id, name, color, i), { seat, turn, side, door: [DOOR[0] + i * 1.5, DOOR[1], DOOR[2]], at: [DOOR[0] + i * 1.5, DOOR[1], DOOR[2]], size: 1.6, gone: true }); g.root.visible = false; return g;
+});
+function tickGuests(dt) {
+  for (const g of guests) {
+    if (g.job) g.gone = false; if (g.gone) continue;
+    const goal = g.job ? g.seat : g.door, t = clock / 1000 + g.phase, d = goal.map((v, i) => v - g.at[i]), far = Math.hypot(...d), left = dt / 1000 * 4.2, there = far <= left; g.at = there ? [...goal] : g.at.map((v, i) => v + d[i] / far * left);
+    g.gone = there && !g.job; g.root.visible = !g.gone; g.text = there && g.job ? g.job.text : ''; const want = there ? g.turn : Math.atan2(d[0], d[2]); g.face += Math.atan2(Math.sin(want - g.face), Math.cos(want - g.face)) * Math.min(1, dt * .009);
+    g.root.position.set(g.at[0], g.at[1] + (there ? 0 : Math.sin(t * 4) * .05), g.at[2]); g.root.rotation.y = g.face; g.root.scale.setScalar(g.size); g.body.rotation.x = ease(g.body.rotation.x, there ? 0 : .3, .15); g.body.rotation.z = there ? Math.sin(t * (g.text ? 4 : 1.6)) * .04 : 0;
+    g.jet.visible = !there || g.id === 'gpt'; g.jet.scale.y = 1 + Math.sin(t * 30) * .25; for (const e of g.eyes) e.scale.y = t % 3.7 < .12 ? .15 : 1.25; g.lamp.material.emissiveIntensity = g.text ? .9 + Math.sin(t * 6) * .6 : .4; // GPT는 의자가 없어 떠 있는다
+    g.arms.forEach((a, i) => { a.rotation.z = (i ? 1 : -1) * (g.text && i ? 2.2 + Math.sin(t * 8) * .3 : .25); });
+  }
+}
 function labelMinis(w, h) {
-  for (const m of minis) {
-    const text = m.text || (m.job && !m.away ? '정리 중…' : ''), hide = room !== ROOMS.office; m.sayEl.hidden = hide || !text; m.tagEl.hidden = hide; const tag = m.carry ? `${m.name} · ${m.carry.name}` : m.name; if (m.tagEl.textContent !== tag) m.tagEl.textContent = tag; m.tagEl.style.background = m.color; if (hide || (m.sayEl.hidden && m.tagEl.hidden)) continue;
-    v3.set(m.at[0], m.at[1] + 1.02 * m.size, m.at[2]).project(camera); const x = (v3.x + 1) / 2 * w, y = (1 - v3.y) / 2 * h; if (m.sayEl.textContent !== text) m.sayEl.textContent = text; m.tagEl.style.zIndex = m.sayEl.style.zIndex = 300;
-    const put = (o, up) => { o.style.transform = `translate(${Math.max(4, Math.min(w - o.offsetWidth - 4, x - o.offsetWidth / 2))}px,${Math.max(4, y - up - o.offsetHeight)}px)`; }; if (!m.tagEl.hidden) put(m.tagEl, 2); if (!m.sayEl.hidden) put(m.sayEl, m.tagEl.hidden ? 4 : 24);
+  for (const m of [...minis, ...guests]) {
+    const text = m.text || (m.job && !m.away && !m.side ? '정리 중…' : ''), hide = room !== ROOMS.office || !!m.gone; m.sayEl.hidden = hide || !text; m.tagEl.hidden = hide; const tag = m.carry ? `${m.name} · ${m.carry.name}` : m.name; if (m.tagEl.textContent !== tag) m.tagEl.textContent = tag; m.tagEl.style.background = m.color; if (hide || (m.sayEl.hidden && m.tagEl.hidden)) continue;
+    v3.set(m.at[0], m.at[1] + (m.side ? 1.14 : 1.02) * m.size, m.at[2]).project(camera); const x = (v3.x + 1) / 2 * w, y = (1 - v3.y) / 2 * h; if (m.sayEl.textContent !== text) m.sayEl.textContent = text; m.tagEl.style.zIndex = m.sayEl.style.zIndex = 300;
+    const put = (o, up) => { o.style.transform = `translate(${Math.max(4, Math.min(w - o.offsetWidth - 4, x - o.offsetWidth / 2))}px,${Math.max(4, y - up - o.offsetHeight)}px)`; }; if (!m.tagEl.hidden) put(m.tagEl, 2); if (m.sayEl.hidden) continue;
+    if (!m.side) { put(m.sayEl, m.tagEl.hidden ? 4 : 24); continue; }
+    // 손님들의 말풍선은 서로 겹치지 않게 바깥쪽으로 낸다
+    const { offsetWidth: sw, offsetHeight: sh } = m.sayEl, gap = m.tagEl.offsetWidth / 2 + 6; v3.set(m.at[0], m.at[1], m.at[2]).project(camera); const foot = (1 - v3.y) / 2 * h + 8;
+    const [sx, sy] = m.side === 'down' ? [x - sw / 2, foot] : [m.side === 'left' ? x - gap - sw : x + gap, y - sh + 8]; m.sayEl.style.transform = `translate(${Math.max(4, Math.min(w - sw - 4, sx))}px,${Math.max(4, Math.min(h - sh - 4, sy))}px)`;
   }
 }
 const PLACE = { news: () => ['news', 'read'], draw: () => ['easel', 'paint'], meet: b => [b.seat, 'meet'], desk: b => [b.desk, 'type'] };
@@ -697,7 +743,7 @@ function updatePainting() {
 function tick(dt) {
   clock += dt; const due = timers.filter(t => t.at <= clock); timers = timers.filter(t => t.at > clock); due.forEach(t => t.done()); if (scenes.length && !playing) { const s = scenes.shift(); if (s === J) playTrip(); else playHandoff(s); } if (visiting && !playing) { const v = visiting; visiting = null; if (!BOTS.friday.job) playVisit(v); }
   for (const b of ALL) { let left = dt / 1000 * (b.upstairs ? 3.4 : b.job || b.scene ? 2.3 : 1.4); if (b.path.length) b.step += left * .55; while (left > 0 && b.path.length) { const [x, z] = b.path[0], dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz); if (d > .02) b.want = Math.atan2(dx, dz); if (d <= left) { b.x = x; b.z = z; left -= d; b.path.shift(); if (!b.path.length) b.arrive(); } else { b.x += dx / d * left; b.z += dz / d * left; left = 0; } } direct(b); pose(b, dt); glows[b.id].intensity = b.anim === 'type' && !b.path.length && b.at === b.desk ? 1.6 : 0; }
-  updatePainting(); tickMinis(dt); tickWall(dt); tickPiles(); if (room === ROOMS.cellar) { tickCrew(dt); bulb.intensity = 40 * (Math.random() < .015 ? .45 : 1); }
+  updatePainting(); tickMinis(dt); tickGuests(dt); tickWall(dt); tickPiles(); if (room === ROOMS.cellar) { tickCrew(dt); bulb.intensity = 40 * (Math.random() < .015 ? .45 : 1); }
   const now = new Date(), m = now.toTimeString().slice(0, 5); if (m !== minute) { minute = m; board.redraw(); setLight(lightNow()); hands[0].rotation.z = -(now.getHours() % 12 + now.getMinutes() / 60) / 12 * 2 * Math.PI; hands[1].rotation.z = -now.getMinutes() / 60 * 2 * Math.PI; }
 }
 const v3 = new THREE.Vector3();
@@ -707,6 +753,7 @@ addEventListener('resize', fit); renderer.domElement.addEventListener('dblclick'
 
 // ── 봇의 실제 상태를 1초마다 받아 온다 (jarvis/office/status.js) ──
 const miniRow = document.createElement('small'); { const row = Object.assign(document.createElement('div'), { className: 'bot' }); row.style.setProperty('--c', '#bfe6c9'); row.append(Object.assign(document.createElement('b'), { textContent: '미니로봇' }), miniRow); $('bots').append(row); }
+const guestRow = Object.assign(document.createElement('div'), { className: 'bot', hidden: true }); guestRow.style.setProperty('--c', '#f2a477'); guestRow.append(Object.assign(document.createElement('b'), { textContent: '손님 AI' }), document.createElement('small')); $('bots').append(guestRow);
 let boot = null, seen = 0, misses = 0;
 function addLog({ at, bot, text }) {
   const b = BOTS[bot], li = document.createElement('li'), t = document.createElement('time'), n = document.createElement('b');
@@ -723,13 +770,15 @@ function apply(state) {
   seen = state.seq;
   for (const b of ALL) b.job = state.jobs.filter(j => j.bot === b.id).pop() || null;
   assign(state.jobs.filter(j => j.bot === 'mini'));
+  for (const g of guests) g.job = state.jobs.find(j => j.bot === g.id) || null;
+  const here = guests.filter(g => g.job).map(g => g.name).join(', '); guestRow.hidden = !here; guestRow.lastChild.textContent = `${here} 경영 회의하는 중`;
   const work = minis.filter(m => m.job), text = work.length ? `${work.map(m => m.name).join(', ')} 일하는 중` : `${minis.map(m => m.name).join(', ')} 모두 대기 중`; if (miniRow.textContent !== text) miniRow.textContent = text;
   listProjects();
 }
 const get = async url => { const res = await fetch(url, { signal: AbortSignal.timeout(4000) }); if (!res.ok) throw new Error(res.status); return res.json(); };
 async function poll() {
   try { apply(await get('/office/state')); misses = 0; stage.classList.remove('off'); $('conn').textContent = '봇들이 지금 실제로 하는 일이에요. 끌면 돌아가고, 휠로 확대되고, 두 번 누르면 처음 위치로 돌아와요'; }
-  catch { if (++misses >= 3) { stage.classList.add('off'); for (const b of ALL) b.job = null; $('conn').textContent = '자비스와 연결이 끊겼어요. 다시 켜지면 알아서 이어져요'; } } // 한두 번 놓친 건 넘어간다
+  catch { if (++misses >= 3) { stage.classList.add('off'); for (const b of [...ALL, ...guests]) b.job = null; guestRow.hidden = true; $('conn').textContent = '자비스와 연결이 끊겼어요. 다시 켜지면 알아서 이어져요'; } } // 한두 번 놓친 건 넘어간다
   setTimeout(poll, 1000);
 }
 const PLUG = '<svg viewBox="0 0 62 36" fill="none"><rect x="42" y="6" width="17" height="24" rx="4" fill="#e9ecf5"/><path d="M42 14h6M42 22h6" stroke="#33384d" stroke-width="3" stroke-linecap="round"/><g class="jack"><path d="M-12 18H22" stroke="var(--w)" stroke-width="3.5"/><path d="M36 14h9M36 22h9" stroke="#d9b45a" stroke-width="3" stroke-linecap="round"/><rect x="21" y="9" width="16" height="18" rx="5" fill="var(--w)"/></g></svg>';

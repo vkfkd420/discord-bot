@@ -736,7 +736,7 @@ function startBlogBot({ jarvisClient, helperClient = null, allowedUserIds }) {
             ({ requester, text } = parseHandoff(message.content, client.user.id));
         } else {
             requester = message.author.id;
-            text = message.content.replace(/<@!?\d+>/g, '').trim();
+            text = message.content.replace(/<@[!&]?\d+>/g, '').trim();
         }
         if (!requester || !allowedUserIds.includes(requester)) return;
         await message.react('✅').catch(() => {});

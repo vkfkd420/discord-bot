@@ -65,7 +65,7 @@ function startHelperBot({ jarvisClient, allowedUserIds }) {
             ({ requester, text } = parseHandoff(message.content, client.user.id));
         } else {
             requester = message.author.id;
-            text = message.content.replace(/<@!?\d+>/g, '').trim();
+            text = message.content.replace(/<@[!&]?\d+>/g, '').trim();
         }
         if (!requester || !allowedUserIds.includes(requester)) return;
         if (!text) {

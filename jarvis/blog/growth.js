@@ -236,4 +236,4 @@ function boardData() {
     };
 }
 
-module.exports = { boardData, sampleVisitors, dailyVisitors, gainAfter, runMeeting, readReport, setGoal, load, update, reactions };
+module.exports = { boardData, buildBrief, sampleVisitors, dailyVisitors, gainAfter, runMeeting, readReport, setGoal, load, update, reactions };
