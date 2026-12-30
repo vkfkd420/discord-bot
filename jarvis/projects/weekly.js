@@ -1,6 +1,9 @@
 // 금요일 17:00에 한 주 동안 한 일을 정리해 노션 페이지에 적고 디스코드로 알린다. "@프라이데이 주간 정리"로 언제든 만들 수 있다.
+// 그 시간에 꺼져 있었으면 다음에 켜졌을 때 빠진 주를 만든다.
 // 연결한 회사 프로젝트의 내 커밋(이 PC에 있는 것)과 할 일만 쓴다. AI에게는 커밋 메시지와 바뀐 코드를 비밀 값을 가려서 보낸다 (watch.js의 새 커밋 확인과 같다).
 // 개인 프로젝트는 npm run project -- personal <이름> 으로 뺀다.
+const fs = require('fs');
+const path = require('path');
 const { runClaudeText } = require('../claudeCli');
 const { extractJson } = require('../blog/writer');
 const { fetchProjects, fetchTodos } = require('../../stock-bot/src/assistant/devlogApi');
@@ -12,7 +15,9 @@ const store = require('./store');
 const { maskDiff } = require('./watch');
 
 const WEEKLY_CRON = '0 17 * * 5';
+const DONE_FILE = process.env.WEEKLY_DONE_FILE || path.join(__dirname, '..', 'data', 'weekly.json'); // 마지막으로 정리한 금요일 17:00
 const DAY = 864e5;
+const MAX_MISSED = 4; // 오래 꺼져 있었으면 최근 4주만 채운다
 const KST = 9 * 3600 * 1000;
 const STATUS = { 완료: '✅', '진행 중': '🔄', 되돌림: '↩️' };
 const MAX_COMMITS = 60; // AI에게 보여 주는 커밋 수
@@ -50,8 +55,19 @@ function weekOf(now) {
     return { from: friday - 7 * DAY + 17 * 3600 * 1000 - KST, year: Number(end.slice(0, 4)), title: `${Number(end.slice(5, 7))}월 ${Math.ceil(Number(end.slice(8)) / 7)}주 (${short(start)}~${short(end)})` };
 }
 
+// 정리했어야 하는데 못 한 주들의 금요일 17:00 (오래된 것부터). 처음 켰을 때는 지난 금요일까지 한 것으로 본다.
+function missedWeeks(now = Date.now()) {
+    const { from } = weekOf(now);
+    if (!fs.existsSync(DONE_FILE)) store.write(DONE_FILE, JSON.stringify({ done: new Date(from).toISOString() }));
+    const done = Date.parse(JSON.parse(fs.readFileSync(DONE_FILE, 'utf8')).done);
+    if (!done) throw new Error('jarvis/data/weekly.json을 읽지 못했어요.');
+    const list = [];
+    for (let t = done + 7 * DAY; t <= now; t += 7 * DAY) list.push(t);
+    return list.slice(-MAX_MISSED);
+}
+
 // 내 커밋. 다른 브랜치로 옮겨 온 같은 커밋은 한 번만 센다.
-async function myCommits(project, from) {
+async function myCommits(project, from, to) {
     const email = (await git(['config', 'user.email'], project.path)).out.trim();
     if (!email) return null;
     const log = await git(['log', '--branches', '--remotes', 'HEAD', '--no-merges', '-F', `--author=<${email}>`, `--since=${new Date(from).toISOString()}`, '--format=%x1e%h%x1f%at%x1f%s%x1f%b'], project.path);
@@ -59,20 +75,20 @@ async function myCommits(project, from) {
     const seen = new Set();
     return log.out.split('\x1e').slice(1).flatMap((raw) => {
         const [hash, at, subject, body] = raw.split('\x1f');
-        if (Number(at) * 1000 < from || seen.has(at + subject)) return [];
+        if (Number(at) * 1000 < from || Number(at) * 1000 > to || seen.has(at + subject)) return [];
         seen.add(at + subject);
         return [{ hash, project, at: Number(at) * 1000, subject: subject.trim(), body: body.replace(/^[\w-]+-by:.*$/gim, '').trim().slice(0, 1000) }];
     });
 }
 
 // 할 일은 DevLog에서 같은 폴더의 프로젝트에 넣었거나, 제목이 [프로젝트 이름]으로 시작하는 것만 그 프로젝트의 일로 본다.
-async function loadTodos(projects, from) {
+async function loadTodos(projects, from, to) {
     const key = (p) => String(p).replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
     const [todos, known] = await Promise.all([fetchTodos(), fetchProjects(true)]);
     const list = todos.map((t) => {
         const root = known.find((k) => k.id === t.projectId)?.rootPath;
         const project = projects.find((p) => (root ? key(root) === key(p.path) : t.title.startsWith(`[${p.name}]`)));
-        return { id: project?.id, none: !project && !t.projectId, title: project ? t.title.replace(`[${project.name}]`, '').trim() : t.title, done: t.completed && Date.parse(t.completedAt) >= from, open: !t.completed };
+        return { id: project?.id, none: !project && !t.projectId, title: project ? t.title.replace(`[${project.name}]`, '').trim() : t.title, done: t.completed && Date.parse(t.completedAt) >= from && Date.parse(t.completedAt) <= to, open: !t.completed };
     });
     return { of: (id, state) => list.filter((t) => t.id === id && t[state]).map((t) => t.title), skipped: list.filter((t) => t.none && t.done).length };
 }
@@ -156,11 +172,11 @@ async function makeWeek(now = Date.now()) {
     const projects = store.load().filter((p) => !p.personal && !p.paused);
     const missed = [];
     const works = (await Promise.all(projects.map(async (p) => {
-        const commits = await myCommits(p, week.from);
+        const commits = await myCommits(p, week.from, now);
         if (!commits) missed.push(`${p.name} 커밋`);
         return { id: p.id, name: p.name, commits: commits || [] };
     })));
-    const todos = await loadTodos(projects, week.from).catch((err) => {
+    const todos = await loadTodos(projects, week.from, now).catch((err) => {
         console.error('[주간 정리] 할 일을 읽지 못함:', err.message);
         missed.push('할 일');
         return { of: () => [], skipped: 0 };
@@ -193,9 +209,8 @@ async function makeWeek(now = Date.now()) {
 }
 
 // 만들고 저장한 뒤 디스코드에 올릴 글을 돌려준다. 회사 일의 자세한 내용은 노션에만 적는다.
-async function weekly() {
-    if (!notion.enabled()) return '노션이 아직 연결되지 않았어요. .env의 NOTION_TOKEN과 NOTION_WEEKLY_PAGE를 채워 주세요.';
-    const week = await makeWeek();
+async function weekly(at) {
+    const week = await makeWeek(at);
     const notes = [
         ...(week.skipped ? [`프로젝트를 정하지 않은 끝낸 할 일 ${week.skipped}개는 뺐어요.`] : []),
         ...(week.missed.length ? [`못 읽은 것: ${week.missed.join(', ')}`] : []),
@@ -210,12 +225,32 @@ async function weekly() {
     return `🗓️ **${week.title} 주간 정리를 노션에 적었어요.**\n프로젝트 ${week.projects.length}개 · 내 커밋 ${week.commits}개 · 끝낸 할 일 ${week.todos}개\n[노션에서 보기](<${url}>) · 초안이니 내기 전에 확인해 주세요.${notes}${months}`;
 }
 
+// 빠진 주 하나를 만들고, 했다고 적어 둔다.
+async function fill(due) {
+    const late = Date.now() - due > 3600 * 1000;
+    const text = await weekly(due);
+    store.write(DONE_FILE, JSON.stringify({ done: new Date(due).toISOString() }));
+    return late ? `${text}\n-# 금요일 17:00에 봇이 꺼져 있어서 지금 채웠어요.` : text;
+}
+
+// 사람이 부른 것: 새로운 주가 위에 오도록 빠진 주부터 채우고 이번 주를 만든다.
+async function fillAndMake() {
+    const now = Date.now();
+    const texts = [];
+    const missed = missedWeeks(now);
+    for (const due of missed) texts.push(await fill(due));
+    if (!missed.some((due) => weekOf(due).title === weekOf(now).title)) texts.push(await weekly(now));
+    return texts.join('\n\n');
+}
+
 let running = null; // 겹쳐 부르면 같은 결과를 준다 (같은 주가 두 줄 생기지 않게)
-function run() {
+// due: 채울 주 (missedWeeks의 값). 없으면 사람이 부른 것
+async function run(due) {
+    if (!notion.enabled()) return '노션이 아직 연결되지 않았어요. .env의 NOTION_TOKEN과 NOTION_WEEKLY_PAGE를 채워 주세요.';
     running ||= (async () => {
         const job = office.startJob('friday', 'desk', '주간 업무 정리하는 중…');
         try {
-            const text = await weekly();
+            const text = await (due ? fill(due) : fillAndMake());
             job.end('주간 업무 정리를 했어요');
             return text;
         } finally {
@@ -226,4 +261,4 @@ function run() {
     return running;
 }
 
-module.exports = { WEEKLY_CRON, isWeeklyRequest, makeWeek, run, weekOf };
+module.exports = { WEEKLY_CRON, isWeeklyRequest, makeWeek, missedWeeks, run, weekOf };

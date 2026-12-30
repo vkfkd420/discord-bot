@@ -20,6 +20,7 @@ const BUTTON_PREFIX = 'project:';
 const PORT = Number(process.env.PROJECT_PORT) || 3940;
 const CHECK_MS = 30 * 1000;
 const WATCH_MS = 5 * 60 * 1000;
+const WEEKLY_MS = 10 * 60 * 1000;
 const LIBRARY_CRON = '20 10 * * *';
 const COLORS = { 높음: 0xe5484d, 보통: 0xf5b301, 낮음: 0x30a46c };
 const STATES = { new: '진단을 기다리는 중', running: '진단하는 중', done: '보고서 있음', error: '진단 실패' };
@@ -262,14 +263,27 @@ function startProjects({ client, allowedUserIds }) {
     }), WATCH_MS);
     setInterval(look((p) => (p.state === 'done' ? [() => watch.checkCommits(p), () => checkFixed(p)] : [])), 2 * WATCH_MS);
     cron.schedule(LIBRARY_CRON, look((p) => [() => watch.checkLibraries(p)]), { timezone: 'Asia/Seoul' });
-    cron.schedule(weekly.WEEKLY_CRON, async () => {
-        if (!notion.enabled()) return;
-        const text = await weekly.run().catch((err) => {
+    // 금요일 17:00에 만든다. 그때 꺼져 있었으면 켜지고 10분 안에 빠진 주를 채운다. 실패하면 한 시간마다 다시 하고, 알림은 처음 한 번만 올린다.
+    let making = false;
+    let failedAt = 0;
+    const fillWeeks = async () => {
+        if (!notion.enabled() || making || Date.now() - failedAt < 3600 * 1000) return;
+        making = true;
+        const send = (text) => client.channels.fetch(channelId).then((c) => c.send(text)).catch((err) => console.error('[주간 정리] 디스코드에 올리지 못함:', err.message));
+        try {
+            let due;
+            while (([due] = weekly.missedWeeks()) && due) await send(await weekly.run(due));
+            failedAt = 0;
+        } catch (err) {
             console.error('[주간 정리] 실패:', err.message);
-            return `⚠️ 주간 업무 정리에 실패했어요: ${short(err.message, 300)}`;
-        });
-        await client.channels.fetch(channelId).then((c) => c.send(text)).catch((err) => console.error('[주간 정리] 디스코드에 올리지 못함:', err.message));
-    }, { timezone: 'Asia/Seoul' });
+            if (!failedAt) await send(`⚠️ 주간 업무 정리에 실패했어요. 한 시간마다 다시 해 볼게요: ${short(err.message, 300)}`);
+            failedAt = Date.now();
+        } finally {
+            making = false;
+        }
+    };
+    cron.schedule(weekly.WEEKLY_CRON, fillWeeks, { timezone: 'Asia/Seoul' });
+    setInterval(fillWeeks, WEEKLY_MS);
     console.log(`📋 프로젝트 파악·감시 켜짐 (http://127.0.0.1:${PORT})`);
 }
 
