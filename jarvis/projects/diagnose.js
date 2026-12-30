@@ -170,4 +170,4 @@ async function diagnose(project, onStep = () => {}) {
     }
 }
 
-module.exports = { diagnose, ask, locate, BASE };
+module.exports = { diagnose, ask, factItems, locate, BASE };

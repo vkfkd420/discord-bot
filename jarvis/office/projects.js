@@ -9,10 +9,11 @@ const REPORT_BASE = `http://127.0.0.1:${Number(process.env.PROJECT_PORT) || 3940
 const counts = new Map(); // id → { at, line }. 보고서는 새로 나왔을 때만 다시 읽는다
 
 function countLine(project) {
-    if (!counts.has(project.id) || counts.get(project.id).at !== project.reportAt) {
+    const at = `${project.reportAt} ${project.fixedAt}`; // 고친 문제를 옮겼을 때도 다시 센다
+    if (counts.get(project.id)?.at !== at) {
         const items = store.loadReport(project.id)?.items || [];
         const n = (level) => items.filter((i) => i.level === level).length;
-        counts.set(project.id, { at: project.reportAt, line: `급함 ${n('높음')} · 이번 주 ${n('보통')} · 천천히 ${n('낮음')}` });
+        counts.set(project.id, { at, line: `급함 ${n('높음')} · 이번 주 ${n('보통')} · 천천히 ${n('낮음')}` });
     }
     return counts.get(project.id).line;
 }

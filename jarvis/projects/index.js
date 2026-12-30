@@ -7,6 +7,7 @@ const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('
 const { createTodo, fetchProjects } = require('../../stock-bot/src/assistant/devlogApi');
 const office = require('../office/status');
 const { diagnose } = require('./diagnose');
+const { checkFixed } = require('./fixed');
 const { page, esc } = require('./report');
 const store = require('./store');
 const watch = require('./watch');
@@ -241,7 +242,7 @@ function startProjects({ client, allowedUserIds }) {
         const seen = store.load().filter((p) => p.watch?.length && !p.paused).map((p) => p.id);
         if (client.isReady() && seen.length) office.visit(seen);
     }), WATCH_MS);
-    setInterval(look((p) => (p.state === 'done' ? [() => watch.checkCommits(p)] : [])), 2 * WATCH_MS);
+    setInterval(look((p) => (p.state === 'done' ? [() => watch.checkCommits(p), () => checkFixed(p)] : [])), 2 * WATCH_MS);
     cron.schedule(LIBRARY_CRON, look((p) => [() => watch.checkLibraries(p)]), { timezone: 'Asia/Seoul' });
     console.log(`📋 프로젝트 파악·감시 켜짐 (http://127.0.0.1:${PORT})`);
 }

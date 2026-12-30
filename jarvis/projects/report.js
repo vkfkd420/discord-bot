@@ -7,7 +7,7 @@ const CSS = `*{box-sizing:border-box}body{margin:0;background:#eef1f5;color:#1f2
 main{max-width:880px;margin:0 auto;padding:36px 20px 80px}h1{font-size:30px;margin:0 0 4px;line-height:1.35}h2{font-size:21px;margin:46px 0 12px}h3{margin:6px 0;font-size:18px;line-height:1.45}p{margin:6px 0}.s{color:#657184;font-size:14px}
 .c{background:#fff;border-radius:12px;padding:20px 22px;margin:12px 0}.big{font-size:18px}.chip{display:inline-block;background:#e0e7f1;border-radius:20px;padding:3px 12px;margin:4px 6px 0 0;font-size:14px}
 .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0}.sum a{background:#fff;border-radius:12px;padding:14px 16px;color:inherit;text-decoration:none;font-size:14px}.sum b{display:block;font-size:26px;line-height:1.3}
-.tag{font-size:13px;font-weight:700;border-radius:20px;padding:3px 11px}.r{background:#ffe3e3;color:#b42318}.y{background:#fff1c9;color:#805400}.g{background:#e4e9f0;color:#46536a}.v{font-size:13px;font-weight:700;margin-left:8px;color:#1b7a43}.v.q{color:#805400}
+.tag{font-size:13px;font-weight:700;border-radius:20px;padding:3px 11px}.r{background:#ffe3e3;color:#b42318}.y{background:#fff1c9;color:#805400}.g{background:#e4e9f0;color:#46536a}.ok{background:#dcf5e5;color:#1b7a43}.v{font-size:13px;font-weight:700;margin-left:8px;color:#1b7a43}.v.q{color:#805400}
 code{background:#eef2f7;border-radius:5px;padding:2px 7px;font:13px/1.7 Consolas,monospace;color:#3a475c}.do{border-top:1px solid #e8ecf1;margin-top:12px;padding-top:12px}
 table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden}td{padding:11px 16px;border-bottom:1px solid #edf0f4;font-size:15px;vertical-align:top}td:first-child{width:38%}ol,ul{margin:0;padding-left:22px}li{margin:5px 0}
 @media(max-width:560px){.sum{grid-template-columns:1fr}td{display:block;width:auto!important;padding:8px 14px}td:first-child{border:0;padding-bottom:0}}`;
@@ -23,7 +23,12 @@ function itemHtml(i, cls) {
     return `<div class="c"><span class="tag ${cls}">${esc(i.area)}</span>${verdict}<h3>${esc(i.title)}</h3><p>${esc(i.why)}</p><p>${where}</p>${i.note ? `<p class="s">확인한 내용: ${esc(i.note)}</p>` : ''}<p class="do"><b>할 일</b> ${esc(i.todo)}</p></div>`;
 }
 
-function reportHtml({ name, path, at, overview: o, items, facts, skipped }) {
+function fixedHtml(i) {
+    const day = new Date(i.fixedAt).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium' });
+    return `<div class="c"><span class="tag ok">${esc(day)} 확인</span><h3><s>${esc(i.title)}</s></h3><p>${esc(i.fixedNote)}</p><p><code>${i.file ? `${esc(i.file)}:${i.line}` : lines(i.where)}</code></p></div>`;
+}
+
+function reportHtml({ name, path, at, overview: o, items, facts, skipped, fixed = [] }) {
     const h = facts.history;
     const count = (level) => items.filter((i) => i.level === level).length;
     const when = new Date(at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'long', timeStyle: 'short' });
@@ -44,6 +49,7 @@ ${GROUPS.map(([level, label, cls], n) => {
         const mine = items.filter((i) => i.level === level);
         return mine.length ? `<h2 id="g${n}">${label}</h2>${mine.map((i) => itemHtml(i, cls)).join('')}` : '';
     }).join('')}
+${section('✅ 고친 것', fixed.map(fixedHtml).reverse().join(''))}
 <p class="s" style="margin-top:36px">AI가 코드를 읽고 쓴 보고서예요. 틀릴 수 있으니 고치기 전에 해당 코드를 확인해 주세요. 비밀 파일은 AI에게 보내지 않았고, 코드에서 찾은 비밀번호·키 값은 가렸어요.</p>`);
 }
 

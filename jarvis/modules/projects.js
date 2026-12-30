@@ -32,6 +32,7 @@ function detail(project) {
         설명: overview,
         // 급한 순서대로 들어 있다
         찾은문제: report.items.map((i) => ({ 급한정도: i.level, 분야: i.area, 제목: i.title, 위치: i.file ? `${i.file}:${i.line}` : i.where, 이유: i.why, 할일: i.todo, 다시확인한결과: i.verdict, 덧붙임: i.note || undefined })),
+        고친문제: (report.fixed || []).map((i) => ({ 제목: i.title, 확인한때: i.fixedAt.slice(0, 10), 어떻게: i.fixedNote })),
         할일로등록함: Boolean(report.todoAt),
         깃: facts.history,
         못본것: report.skipped,
