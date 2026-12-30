@@ -2,6 +2,7 @@
 // 일러스트는 여기서 자리만 잡고, codexImage.js가 그리거나 사용자가 ChatGPT에서 그려 넣는다. 뉴스 사진·남의 캡처는 쓰지 않는다.
 const axios = require('axios');
 const { Resvg } = require('@resvg/resvg-js');
+const { titlePng, posterPng, overviewPng } = require('./poster');
 
 const FONT = 'Malgun Gothic';
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' };
@@ -22,8 +23,7 @@ function kstDate(d = new Date()) {
     return d.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' });
 }
 
-// 제목 썸네일 (900x900): 짙은 남색 바탕에 큰 흰 글씨 두 줄
-// 대표 이미지: 파스텔 메모지형. 분야별 파스텔 바탕에 살짝 기울어진 흰 메모 카드, 마스킹테이프, 반짝이 장식, 둘째 줄 형광펜.
+// 대표 이미지 (900x900), 캐릭터 그림이 아직 없거나 못 그렸을 때: 파스텔 메모지형. 분야별 파스텔 바탕에 살짝 기울어진 흰 메모 카드, 마스킹테이프, 반짝이 장식, 둘째 줄 형광펜.
 const THUMB_COLORS = {
     경제: ['#e7f0fd', '#1c7ed6'],
     부동산: ['#fff4e6', '#e8590c'],
@@ -38,7 +38,8 @@ function thumbnailPng(lines, { category = '경제' } = {}) {
     const [l1 = '', l2 = ''] = lines;
     const [bg, accent] = THUMB_COLORS[category] || THUMB_COLORS.경제;
     const label = `${category} 이슈 정리`;
-    const size = (t) => (t.length > 9 ? 78 : 88);
+    const width = (t) => [...t].reduce((w, ch) => w + (/[\x20-\x7e]/.test(ch) ? 0.62 : 1), 0);
+    const size = (t) => Math.min(t.length > 9 ? 78 : 88, Math.floor(630 / Math.max(1, width(t)))); // 카드 밖으로 나가지 않게
     const star = (x, y, r) => `<path d="M${x} ${y - r} l${r * 0.3} ${r * 0.7} l${r * 0.7} ${r * 0.3} l-${r * 0.7} ${r * 0.3} l-${r * 0.3} ${r * 0.7} l-${r * 0.3} -${r * 0.7} l-${r * 0.7} -${r * 0.3} l${r * 0.7} -${r * 0.3} z" fill="#ffd43b"/>`;
     const hlW = Math.min(620, l2.length * 66 + 40); // 둘째 줄 길이에 맞춘 형광펜
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900">
@@ -249,13 +250,30 @@ ${scenes}
 ${GPT_RULES}`;
 }
 
+// 포스터·요약 이미지에 적힌 말 (사진 설명과 디스코드 미리보기에 쓴다)
+const posterText = (b) => [b.tag, [b.head, b.big, b.tail].filter(Boolean).join(' '), ...b.facts.map((f) => `${f.label} ${f.value}`)].filter(Boolean).join(' · ');
+const overviewText = (b) => [`${b.title} ${b.band}`, ...b.items.map((i) => `${i.label} ${i.value}`)].join(' · ');
+
+// 캐릭터 그림이 필요한 자리: [{ imageNo, prompt }]. 제목 이미지(1번)는 맨 뒤에 둬, 번호 없이 보낸 그림이 본문부터 들어가게 한다.
+function artSlots(post) {
+    const slots = post.blocks.filter((b) => ['illustration', 'poster'].includes(b.type) && b.imageNo).map((b) => ({ imageNo: b.imageNo, prompt: b.prompt }));
+    return post.thumbScene ? [...slots, { imageNo: 1, prompt: post.thumbScene }] : slots;
+}
+
 // 글의 사진 블록마다 PNG를 만든다. 결과: [{ no, name, png|null, caption, missing, gptPrompt? }] (1번은 썸네일)
 // 일러스트는 그림 대신 ChatGPT 요청문(gptPrompt)을 남기고, 사용자가 그려서 그 자리에 넣는다.
+// 제목 이미지와 포스터에는 compose(art)가 있어, 그림이 생기면 글자를 얹은 완성본을 만든다 (blogBot의 buildDraftImages).
 async function buildImages(post) {
     const images = [{ no: 1, name: '01-thumbnail.png', png: thumbnailPng(post.thumbnail, { category: post.category || '경제' }), caption: '' }];
+    if (post.thumbScene) {
+        const colors = THUMB_COLORS[post.category] || THUMB_COLORS.경제;
+        images[0].scene = post.thumbScene;
+        images[0].compose = (art) => titlePng(post.thumbnail, art, `${post.category || '경제'} 이슈 정리`, colors);
+    }
     let no = 1;
+    let posters = 0;
     for (const b of post.blocks) {
-        if (!['chart', 'numbers', 'illustration'].includes(b.type)) continue;
+        if (!['chart', 'numbers', 'illustration', 'poster', 'overview'].includes(b.type)) continue;
         no++;
         const name = `${String(no).padStart(2, '0')}-${b.type}.png`;
         let png = null;
@@ -266,6 +284,13 @@ async function buildImages(post) {
                 if (!png) missing = `${b.label} 시세 데이터를 받지 못했어요`;
             } else if (b.type === 'numbers') {
                 png = numbersPng(b, { category: post.category || '경제' });
+            } else if (b.type === 'overview') {
+                png = overviewPng(b);
+            } else if (b.type === 'poster') {
+                const index = posters++;
+                b.imageNo = no;
+                images.push({ no, name, png: null, caption: '', alt: posterText(b), scene: b.prompt, gptPrompt: gptPrompt(b.prompt), missing: `포스터에 넣을 그림: ${b.prompt}`, compose: (art) => posterPng(b, index, art) });
+                continue;
             } else {
                 b.imageNo = no;
                 images.push({ no, name, png: null, caption: b.caption, scene: b.prompt, gptPrompt: gptPrompt(b.prompt), missing: `GPT로 그릴 그림: ${b.prompt}` });
@@ -275,9 +300,9 @@ async function buildImages(post) {
             missing = `사진을 만들지 못했어요 (${err.message})`;
         }
         b.imageNo = no; // HTML에서 같은 번호로 넣는다
-        images.push({ no, name, png, caption: b.caption, missing });
+        images.push({ no, name, png, caption: b.caption || '', missing, ...(b.type === 'overview' && { alt: overviewText(b) }) });
     }
     return images;
 }
 
-module.exports = { buildImages, thumbnailPng, chartPng, numbersPng, gptPromptAll, GPT_RULES, THUMB_COLORS };
+module.exports = { buildImages, artSlots, posterText, overviewText, thumbnailPng, chartPng, numbersPng, gptPromptAll, GPT_RULES, THUMB_COLORS };

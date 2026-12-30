@@ -19,7 +19,7 @@ const { parseHandoff } = require('./helper');
 const { setBlogBotUserId } = require('./helperRef');
 const { collectNews } = require('./blog/newsArchive');
 const { suggestTopics, findRelatedNews, writePost, postToText, recordPost, loadHistory, plain } = require('./blog/writer');
-const { buildImages, GPT_RULES } = require('./blog/images');
+const { buildImages, artSlots, GPT_RULES } = require('./blog/images');
 const { fetchBlogPosts, similarity } = require('./blog/naverRss');
 const { findOrCreateDailyThread } = require('../stock-bot/src/service/dailyThread');
 const { postToHtml } = require('./blog/render');
@@ -387,11 +387,28 @@ async function sendSuggestions(channel, { requester, replyTo = null, focus = nul
 const USER_IMAGE_DIR = path.join(__dirname, 'data', 'blog-images');
 
 // 초안의 그림·사진을 다시 만든다. 사용자가 보낸 그림이 있으면 "🎨 그림 N" 자리에 넣는다.
+// 제목 이미지·포스터: 그린 그림에 글자를 얹는다. 다 그렸는데도 그림이 없으면 포스터를 글자만으로 만든다 (제목 이미지는 원래 글자만 있는 것이 들어 있다).
+function composeImage(img, user, drawing) {
+    try {
+        if (user) img.png = img.compose({ data: fs.readFileSync(path.join(USER_IMAGE_DIR, user.file)), mime: user.mime });
+    } catch (err) {
+        console.error(`[${NAME}] 그림 ${img.no}번에 글자를 얹지 못함:`, err.message);
+    }
+    if (!img.png && !drawing) img.png = img.compose(null);
+    if (!img.png) return;
+    delete img.gptPrompt;
+    delete img.missing;
+}
+
 async function buildDraftImages(draft) {
     const images = await buildImages(draft.post);
     for (const img of images) {
         const user = draft.userImages?.[img.no];
         if (!user) continue;
+        if (img.compose) {
+            composeImage(img, user, draft.drawing);
+            continue;
+        }
         try {
             img.png = fs.readFileSync(path.join(USER_IMAGE_DIR, user.file));
             img.mime = user.mime;
@@ -409,7 +426,7 @@ async function buildDraftImages(draft) {
 // 번호를 적으면("3번") 그 자리에, 아니면 비어 있는 자리부터 순서대로 넣는다.
 async function addUserImages(message, draftId, draft) {
     const files = [...message.attachments.values()].filter((a) => (a.contentType || '').startsWith('image/'));
-    const slots = draft.post.blocks.filter((b) => b.type === 'illustration' && b.imageNo).map((b) => b.imageNo);
+    const slots = artSlots(draft.post).map((b) => b.imageNo);
     if (!slots.length) {
         await message.reply('이 초안에는 그림 넣을 자리(🎨)가 없어요.');
         return;
@@ -445,7 +462,7 @@ async function drawingNotice(card, draftId) {
     const draft = loadDrafts()[draftId];
     if (!draft) return null;
     if (draft.noticeId) return card.channel.messages.fetch(draft.noticeId).catch(() => null);
-    const count = draft.post.blocks.filter((b) => b.type === 'illustration' && b.imageNo && !draft.userImages?.[b.imageNo]).length;
+    const count = artSlots(draft.post).filter((b) => !draft.userImages?.[b.imageNo]).length;
     if (!count) return null;
     const notice = await card.reply(`🎨 그림 ${count}장을 그리는 중이에요… (한 장에 1~2분)\n다 그리면 알려 드릴게요. 네이버에는 그다음에 넣어 주세요.`).catch(() => null);
     const now = loadDrafts()[draftId];
@@ -466,7 +483,7 @@ async function autoDraw(card, draftId) {
 
 // 비어 있는 그림 자리를 Codex로 그려 초안 카드에 넣는다. 못 그린 자리는 지금처럼 직접 그려 넣게 남겨 둔다.
 async function drawSlots(card, draftId, job) {
-    const slots = loadDrafts()[draftId].post.blocks.filter((b) => b.type === 'illustration' && b.imageNo);
+    const slots = artSlots(loadDrafts()[draftId].post);
     const failed = [];
     let drawn = 0;
     for (const [i, b] of slots.entries()) {
@@ -594,7 +611,7 @@ async function createDraft(channel, { topic, category = '경제', related = null
         const images = await buildImages(post);
         if (run.dropped) return;
         const id = newId();
-        const drawing = images.some((i) => i.scene && !i.png);
+        const drawing = images.some((i) => i.scene);
         const draft = { post, review, reason, angle, requester, channelId: channel.id, ...(sid && { sid }), ...(drawing && { drawing }) };
         // 카드 메시지 ID를 같이 저장해, 카드에 답장으로 온 그림을 이 초안에 넣을 수 있게 한다.
         const sent = await channel.send(draftPayload(id, draft, images));

@@ -35,15 +35,16 @@ function imageHtml(img) {
     // 주소가 만료돼 안 보이면 data 사진으로 바꿔 보여 준다. [사진 N] 복사는 항상 data 사진을 쓴다.
     const data = `data:${img.mime || 'image/png'};base64,${img.png.toString('base64')}`;
     const src = img.url || data;
-    return `<p class="${img.url ? 'photo-url' : 'photo'}" data-no="${img.no}" style="margin:0 0 6px;text-align:center"><img id="img${img.no}" src="${esc(src)}" data-src="${data}" onerror="this.onerror=null;this.parentNode.className='photo';this.src=this.dataset.src" alt="${esc(img.caption)}" style="max-width:100%"></p>
+    return `<p class="${img.url ? 'photo-url' : 'photo'}" data-no="${img.no}" style="margin:0 0 6px;text-align:center"><img id="img${img.no}" src="${esc(src)}" data-src="${data}" onerror="this.onerror=null;this.parentNode.className='photo';this.src=this.dataset.src" alt="${esc(img.alt || img.caption)}" style="max-width:100%"></p>
 <p style="margin:0 0 26px;text-align:center;font-size:13px;color:#999">${esc(img.caption)}</p>`;
 }
 
-function blockHtml(b, imagesByNo) {
+function blockHtml(b, imagesByNo, posterLook) {
     switch (b.type) {
     case 'text':
         return `<p style="${P}">${inline(b.text)}</p>`;
     case 'heading':
+        if (posterLook) return `<p style="margin:44px 0 20px;text-align:center;font-size:20px;font-weight:bold;line-height:1.6;color:#222">${inline(b.text)}</p>`;
         return `<p style="margin:40px 0 6px;font-size:30px;color:#bbb;line-height:1">❝</p>
 <p style="margin:0 0 26px;font-size:20px;font-weight:bold;color:#222">${inline(b.text)}</p>`;
     case 'question':
@@ -58,6 +59,10 @@ function blockHtml(b, imagesByNo) {
     }
     case 'news':
         return `<p style="${P};border:1px solid #ddd;border-radius:8px;padding:14px 16px;background:#fafafa">${isRedirect(b.link) ? `📰 <b>${esc(b.title)}</b>` : `🔗 <a href="${esc(b.link)}" style="color:#1c7ed6;font-weight:bold;text-decoration:none">${esc(b.title)}</a>`}<br><span style="font-size:13px;color:#999">${esc(b.source)}</span></p>`;
+    case 'recap': {
+        const groups = b.groups.map((g) => `<b>🔹 ${inline(g.title)}</b><br>${g.lines.map(inline).join('<br>')}`).join('<br><br>');
+        return `<table style="width:100%;border-collapse:collapse;margin:44px 0 34px"><tr><td style="border:3px solid #d5d9de;padding:26px 14px;text-align:center;font-size:16px;line-height:2;color:#333"><b style="font-size:18px">📌 한눈에 보기</b><br><br>${groups}</td></tr></table>`;
+    }
     default:
         return imageHtml(imagesByNo.get(b.imageNo));
     }
@@ -80,7 +85,7 @@ function articleHtml(post, images) {
         }).join('');
         parts.push(`<table style="width:100%;border-collapse:separate;margin:10px 0 32px;background:#f8fafc;border:1px solid #e3e8ef;border-radius:14px"><tr><td colspan="2" style="padding:18px 22px 10px;font-size:17px;font-weight:bold;color:#1e293b"><span style="color:${accent}">✨</span> 오늘 글, 3줄로 먼저 보기</td></tr>${rows}</table>`);
     }
-    for (const b of post.blocks) parts.push(blockHtml(b, byNo));
+    for (const b of post.blocks) parts.push(blockHtml(b, byNo, post.blocks.some((x) => x.type === 'poster')));
     if (post.closing?.length) {
         // 마무리: 위아래 가는 선 사이에 가운데 정렬 짧은 줄 + 댓글 부탁
         const C = 'margin:0 0 12px;text-align:center;font-size:16px;line-height:1.9;color:#333';

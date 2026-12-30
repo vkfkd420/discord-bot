@@ -25,6 +25,20 @@ function textFields(post) {
             add('숫자 카드 제목', b, 'title');
             b.items.forEach((item) => ['label', 'value', 'note'].forEach((k) => add('숫자 카드', item, k)));
         }
+        if (b.type === 'poster') {
+            ['tag', 'head', 'big', 'tail'].forEach((k) => add('포스터', b, k));
+            b.facts.forEach((f) => ['label', 'value'].forEach((k) => add('포스터', f, k)));
+        }
+        if (b.type === 'overview') {
+            ['title', 'band'].forEach((k) => add('요약 그림', b, k));
+            b.items.forEach((item) => ['label', 'value', 'note'].forEach((k) => add('요약 그림', item, k)));
+        }
+        if (b.type === 'recap') {
+            b.groups.forEach((g) => {
+                add('한눈에 보기', g, 'title');
+                g.lines.forEach((_, i) => add('한눈에 보기', g.lines, i));
+            });
+        }
         if (['chart', 'numbers', 'illustration'].includes(b.type)) add('사진 설명', b, 'caption');
     }
     post.closing.forEach((_, i) => add('마무리', post.closing, i));
