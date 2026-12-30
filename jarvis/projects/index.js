@@ -2,6 +2,8 @@
 // 흐름: 클로드코드에서 npm run project -- add <폴더> → projects.json에 'new'로 적힘 → 여기서 30초마다 보고 하나씩 진단 → 디스코드 카드 + 보고서 페이지
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
+const path = require('path');
 const cron = require('node-cron');
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
 const { createTodo, fetchProjects } = require('../../stock-bot/src/assistant/devlogApi');
@@ -220,10 +222,24 @@ async function tick(client, channelId) {
     }
 }
 
+// 진단하다가 봇이 꺼지면 임시 폴더에 코드 복사본이 남는다. 켜질 때 치운다.
+function clearCopies() {
+    const tmp = os.tmpdir();
+    for (const name of fs.readdirSync(tmp).filter((n) => /^project-check-\w{6}$/.test(n))) {
+        try {
+            fs.rmSync(path.join(tmp, name), { recursive: true, force: true });
+            console.log(`[프로젝트] 남아 있던 코드 복사본을 치움: ${name}`);
+        } catch (err) {
+            console.error(`[프로젝트] 코드 복사본을 치우지 못함 (${name}):`, err.message);
+        }
+    }
+}
+
 function startProjects({ client, allowedUserIds }) {
     const channelId = process.env.PROJECT_CHANNEL_ID || process.env.BRIEF_CHANNEL_ID || process.env.CHANNEL_ID;
     // 진단하다가 봇이 꺼졌으면 처음부터 다시 한다.
     for (const p of store.load()) if (p.state === 'running') store.update(p.id, { state: 'new' });
+    clearCopies();
     startServer();
     client.on('interactionCreate', async (interaction) => {
         if (!interaction.isButton() || !interaction.customId.startsWith(BUTTON_PREFIX)) return;
